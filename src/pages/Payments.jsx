@@ -2,12 +2,13 @@ import { useEffect, useState } from "react"
 import { collection, onSnapshot, query, where, addDoc, deleteDoc, doc, updateDoc } from "firebase/firestore"
 import { Search, ChevronDown, ChevronUp, Trash2, Printer, Zap } from "lucide-react"
 import { db } from "../firebase"
+import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { getMonthlyFee } from "./Settings"
 import { MONTHS, MONTH_LABELS, STATUS_LABELS, computeStudentMonth, monthLabel } from "../utils/finance"
 import { logActivity } from "../utils/activityLog"
 import { printReceipt } from "../utils/printReport"
-import { getOrCreateReceipt, registerReceiptPrint } from "../utils/receiptCounter"
+import { getOrCreateReceipt, registerReceiptPrint, ReceiptCounterMissingError, ensureReceiptCounter } from "../utils/receiptCounter"
 import BottomSheet from "../components/BottomSheet"
 
 // Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
@@ -29,6 +30,15 @@ const STATUS_STYLES = {
 }
 
 const ALL_CLASSES = "__all__"
+
+function paymentErrorMessage(err) {
+  if (err instanceof ReceiptCounterMissingError) {
+    return `ترقيم الوصولات لسنة ${err.year} غير مهيّأ بعد. يرجى أن يفتح أحد أعضاء الإدارة صفحة الاشتراكات مرة واحدة ثم أعد المحاولة.`
+  }
+  if (err?.code === "permission-denied") return "ليست لديك صلاحية لهذه العملية."
+  if (err?.code === "unavailable") return "لا يوجد اتصال بالإنترنت. أعد المحاولة بعد الاتصال."
+  return "حدث خطأ أثناء الحفظ"
+}
 
 export default function Payments() {
   const { user, role, isAdminLevel } = useAuth()
@@ -62,15 +72,20 @@ export default function Payments() {
     getMonthlyFee().then(setMonthlyFee)
   }, [])
 
+  // La direction initialise le compteur de reçus de l'année affichée (à partir
+  // du plus grand numéro existant) pour que les enseignants puissent encaisser.
   useEffect(() => {
-    const q = role === "teacher"
-      ? query(collection(db, "classes"), where("teacherId", "==", user.uid))
-      : collection(db, "classes")
+    if (!isAdminLevel) return
+    ensureReceiptCounter(year).catch((err) => console.error("Initialisation du compteur de reçus", err))
+  }, [isAdminLevel, year])
+
+  useEffect(() => {
+    const q = classesQueryFor({ isAdminLevel, uid: user?.uid })
     const unsub = onSnapshot(q, (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [role, user])
+  }, [isAdminLevel, user])
 
   // Restore last-used class once the class list is loaded, for faster reuse
   useEffect(() => {
@@ -93,6 +108,8 @@ export default function Payments() {
   }
 
   useEffect(() => {
+    // « Tous les élèves » est réservé à la direction.
+    if (classId === ALL_CLASSES && !isAdminLevel) { setClassId(""); return }
     if (!classId) { setStudents([]); return }
     const q = classId === ALL_CLASSES
       ? collection(db, "students")
@@ -101,10 +118,10 @@ export default function Payments() {
       setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
     })
     return unsub
-  }, [classId])
+  }, [classId, isAdminLevel])
 
   useEffect(() => {
-    if (!classId) return
+    if (!classId || (classId === ALL_CLASSES && !isAdminLevel)) return
     const q = classId === ALL_CLASSES
       ? query(collection(db, "payments"), where("month", "==", monthKey))
       : query(collection(db, "payments"), where("classId", "==", classId), where("month", "==", monthKey))
@@ -112,10 +129,10 @@ export default function Payments() {
       setPayments(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
     return unsub
-  }, [classId, monthKey])
+  }, [classId, monthKey, isAdminLevel])
 
   useEffect(() => {
-    if (!classId) return
+    if (!classId || (classId === ALL_CLASSES && !isAdminLevel)) return
     const q = classId === ALL_CLASSES
       ? query(collection(db, "exemptions"), where("month", "==", monthKey))
       : query(collection(db, "exemptions"), where("classId", "==", classId), where("month", "==", monthKey))
@@ -123,7 +140,7 @@ export default function Payments() {
       setExemptions(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
     return unsub
-  }, [classId, monthKey])
+  }, [classId, monthKey, isAdminLevel])
 
   const forStudent = (list, studentId) => list.filter((x) => x.studentId === studentId)
 
@@ -153,6 +170,7 @@ export default function Payments() {
       year,
       month,
       amount,
+      isDirection: isAdminLevel,
     })
     await addDoc(collection(db, "payments"), {
       studentId: student.id,
@@ -175,8 +193,8 @@ export default function Payments() {
     setQuickPayingId(s.id)
     try {
       await recordPayment(s, remaining, toLocalISODate(new Date()), "")
-    } catch {
-      alert("حدث خطأ أثناء تسجيل الدفعة")
+    } catch (err) {
+      alert(paymentErrorMessage(err))
     }
     setQuickPayingId("")
   }
@@ -212,8 +230,8 @@ export default function Payments() {
         logActivity("تسجيل إعفاء", `${formStudent.name} — ${amount} د.ت`)
       }
       setFormOpen(false)
-    } catch {
-      setFormError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setFormError(paymentErrorMessage(err))
     }
     setSaving(false)
   }
@@ -265,7 +283,7 @@ export default function Payments() {
           className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
         >
           <option value="">اختر القسم</option>
-          <option value={ALL_CLASSES}>كل الطلاب (كل الأقسام)</option>
+          {isAdminLevel && <option value={ALL_CLASSES}>كل الطلاب (كل الأقسام)</option>}
           {classes.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}

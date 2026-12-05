@@ -3,6 +3,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore"
 import { Link } from "react-router-dom"
 import { Pencil, Trash2, ChevronDown, ChevronUp, X, LayoutDashboard } from "lucide-react"
 import { db } from "../firebase"
+import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS, surahName } from "../utils/quran"
 import {
@@ -52,7 +53,7 @@ function lessonsSummary(lessons) {
 const emptyLessonRow = () => ({ id: newLessonId(), surah: "", fromAyah: "", toAyah: "" })
 
 export default function ClassNotebook() {
-  const { user, name, role } = useAuth()
+  const { user, name, role, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [sessions, setSessions] = useState([])
@@ -68,14 +69,12 @@ export default function ClassNotebook() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const q = role === "teacher"
-      ? query(collection(db, "classes"), where("teacherId", "==", user.uid))
-      : collection(db, "classes")
+    const q = classesQueryFor({ isAdminLevel, uid: user?.uid })
     const unsub = onSnapshot(q, (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [role, user])
+  }, [isAdminLevel, user])
 
   const selectedClass = classes.find((c) => c.id === classId)
 

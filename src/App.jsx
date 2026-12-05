@@ -34,10 +34,21 @@ function Home() {
 }
 
 function AppContent() {
-  const { user, loading } = useAuth()
+  const { user, loading, error, retry } = useAuth()
 
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center">جارٍ التحميل...</div>
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm text-gray-700 dark:text-gray-200">{error}</p>
+        <button onClick={retry} className="bg-emerald-700 text-white rounded-lg px-4 py-2 text-sm">
+          إعادة المحاولة
+        </button>
+      </div>
+    )
   }
 
   if (!user) return <Login />

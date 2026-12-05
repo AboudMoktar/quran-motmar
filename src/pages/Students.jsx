@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { collection, onSnapshot, addDoc, updateDoc, doc, query, where } from "firebase/firestore"
+import { subscribeWhereIn, classesQueryFor } from "../utils/scope"
 import * as XLSX from "xlsx"
 import { Search, Pencil, Phone, Upload, Download, X } from "lucide-react"
 import { db } from "../firebase"
@@ -105,7 +106,7 @@ function toActiveBool(value) {
 }
 
 export default function Students() {
-  const { isAdminLevel } = useAuth()
+  const { isAdminLevel, user } = useAuth()
   const [students, setStudents] = useState([])
   const [classes, setClasses] = useState([])
   const [todayStatus, setTodayStatus] = useState({})
@@ -122,35 +123,48 @@ export default function Students() {
   const [importResult, setImportResult] = useState(null)
   const fileInputRef = useRef(null)
 
+  // Classes visibles : toutes pour la direction, les siennes pour l'enseignant.
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "students"), (snap) => {
-      setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
-    })
-    return unsub
-  }, [])
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, "classes"), (snap) => {
+    const unsub = onSnapshot(classesQueryFor({ isAdminLevel, uid: user?.uid }), (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [])
+  }, [isAdminLevel, user])
+
+  const classIdsKey = classes.map((c) => c.id).sort().join(",")
+
+  // Élèves : la direction lit tout ; l'enseignant uniquement ses classes
+  // (les règles Firestore refusent toute autre lecture).
+  useEffect(() => {
+    if (isAdminLevel) {
+      const unsub = onSnapshot(collection(db, "students"), (snap) => {
+        setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
+      })
+      return unsub
+    }
+    const ids = classIdsKey ? classIdsKey.split(",") : []
+    return subscribeWhereIn("students", "classId", ids, [], (list) => setStudents(list.filter((s) => !s.deletedAt)))
+  }, [isAdminLevel, classIdsKey])
 
   useEffect(() => {
     const today = toLocalISODate(new Date())
-    const q = query(collection(db, "attendance"), where("date", "==", today))
-    const unsub = onSnapshot(q, (snap) => {
+    const toMap = (docs) => {
       const map = {}
-      snap.docs.forEach((d) => {
-        const records = d.data().records || {}
+      docs.forEach((d) => {
+        const records = d.records || {}
         Object.keys(records).forEach((studentId) => {
           map[studentId] = records[studentId]
         })
       })
       setTodayStatus(map)
-    })
-    return unsub
-  }, [])
+    }
+    if (isAdminLevel) {
+      const q = query(collection(db, "attendance"), where("date", "==", today))
+      return onSnapshot(q, (snap) => toMap(snap.docs.map((d) => d.data())))
+    }
+    const ids = classIdsKey ? classIdsKey.split(",") : []
+    return subscribeWhereIn("attendance", "classId", ids, [where("date", "==", today)], toMap)
+  }, [isAdminLevel, classIdsKey])
 
   const openAdd = () => {
     setEditingId(null)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore"
 import { db } from "../firebase"
+import { logActivity } from "../utils/activityLog"
 import { MONTHLY_FEE as DEFAULT_FEE } from "../config"
 
 // Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
@@ -45,7 +46,9 @@ export default function Settings() {
     setSaving(true)
     setMessage("")
     try {
+      const previous = await getMonthlyFee()
       await setDoc(doc(db, "settings", "app"), { monthlyFee: Number(fee) }, { merge: true })
+      logActivity("تعديل قيمة الاشتراك الشهري", `${previous} د.ت → ${Number(fee)} د.ت`)
       setMessage("تم الحفظ بنجاح")
     } catch {
       setMessage("حدث خطأ أثناء الحفظ")

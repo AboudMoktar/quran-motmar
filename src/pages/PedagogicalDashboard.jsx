@@ -5,7 +5,7 @@ import { ChevronLeft, Search, X, FileText, FileSpreadsheet } from "lucide-react"
 import { db } from "../firebase"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS } from "../utils/quran"
-import { getAllSessions } from "../utils/classNotebook"
+import { getAllSessions, getSessionsForTeacher } from "../utils/classNotebook"
 import { exportExcel, exportExcelMultiSheet } from "../utils/exportExcel"
 import { printReport, printMultiSection } from "../utils/printReport"
 
@@ -84,13 +84,20 @@ export default function PedagogicalDashboard() {
     return unsub
   }, [isAdminLevel])
 
+  // La direction lit toutes les séances ; l'enseignant uniquement les siennes
+  // (les règles Firestore refusent la lecture de toutes les séances).
   useEffect(() => {
+    if (!user) return
     setLoadingSessions(true)
-    getAllSessions().then((list) => {
-      setSessions(list)
-      setLoadingSessions(false)
-    })
-  }, [])
+    const load = isAdminLevel ? getAllSessions() : getSessionsForTeacher(user.uid)
+    load
+      .then((list) => setSessions(list))
+      .catch((err) => {
+        console.error("Chargement des séances impossible", err)
+        setSessions([])
+      })
+      .finally(() => setLoadingSessions(false))
+  }, [isAdminLevel, user])
 
   const lastSessionForClass = (classId) => sessions.find((s) => s.classId === classId) || null
   const lastSessionForTeacher = (teacherId) => sessions.find((s) => s.teacherId === teacherId) || null

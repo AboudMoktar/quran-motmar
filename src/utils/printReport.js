@@ -1,6 +1,19 @@
 import { LOGO_BASE64 } from "../assets/logo"
 import { ASSOCIATION_NAME, BRANCH_LABEL } from "../config"
 
+// Échappe toute valeur dynamique avant de l'insérer dans le HTML d'impression
+// (noms d'élèves, classes, notes, motifs...). Sans cela, un nom contenant du
+// HTML s'exécuterait dans le navigateur de la personne qui imprime (AN-05).
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+}
+const esc = escapeHtml
+
 function headerHtml() {
   return `
     <div style="display:flex; align-items:center; gap:12px; border-bottom: 2px solid #047857; padding-bottom: 12px; margin-bottom: 16px;">
@@ -15,9 +28,9 @@ function headerHtml() {
 
 function tableHtml(rows) {
   const columns = rows.length > 0 ? Object.keys(rows[0]) : []
-  const headerCells = columns.map((c) => `<th>${c}</th>`).join("")
+  const headerCells = columns.map((c) => `<th>${esc(c)}</th>`).join("")
   const bodyRows = rows
-    .map((r) => `<tr>${columns.map((c) => `<td>${r[c] ?? "-"}</td>`).join("")}</tr>`)
+    .map((r) => `<tr>${columns.map((c) => `<td>${esc(r[c] ?? "-")}</td>`).join("")}</tr>`)
     .join("")
   return `<table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table>`
 }
@@ -36,14 +49,14 @@ export function printReport({ title, subtitleLines, rows }) {
   if (!root) return
   const today = new Date().toLocaleDateString("ar-TN")
   const subtitleHtml = (subtitleLines || [])
-    .map((line) => `<p style="margin:0 0 4px 0; font-size:13px; color:#555;">${line}</p>`)
+    .map((line) => `<p style="margin:0 0 4px 0; font-size:13px; color:#555;">${esc(line)}</p>`)
     .join("")
 
   root.innerHTML = `
     ${baseStyle}
     <div style="direction: rtl; font-family: sans-serif; padding: 20px;">
       ${headerHtml()}
-      <h2 style="margin:0 0 4px 0;">${title}</h2>
+      <h2 style="margin:0 0 4px 0;">${esc(title)}</h2>
       ${subtitleHtml}
       <p style="font-size:11px; color:#888; margin-bottom:12px;">تاريخ الإصدار: ${today}</p>
       ${tableHtml(rows)}
@@ -61,9 +74,9 @@ export function printMultiSection({ title, sections }) {
     .map(
       (s) => `
         <div class="section">
-          <h3 style="margin:0 0 6px 0; color:#047857;">${s.heading}</h3>
+          <h3 style="margin:0 0 6px 0; color:#047857;">${esc(s.heading)}</h3>
           ${(s.subtitleLines || [])
-            .map((l) => `<p style="margin:0 0 4px 0; font-size:12px; color:#555;">${l}</p>`)
+            .map((l) => `<p style="margin:0 0 4px 0; font-size:12px; color:#555;">${esc(l)}</p>`)
             .join("")}
           ${tableHtml(s.rows)}
         </div>
@@ -75,7 +88,7 @@ export function printMultiSection({ title, sections }) {
     ${baseStyle}
     <div style="direction: rtl; font-family: sans-serif; padding: 20px;">
       ${headerHtml()}
-      <h2 style="margin:0 0 4px 0;">${title}</h2>
+      <h2 style="margin:0 0 4px 0;">${esc(title)}</h2>
       <p style="font-size:11px; color:#888; margin-bottom:16px;">تاريخ الإصدار: ${today}</p>
       ${sectionsHtml}
     </div>
@@ -86,8 +99,8 @@ export function printMultiSection({ title, sections }) {
 function receiptRow(label, value) {
   return `
     <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px dashed #ddd; font-size:14px;">
-      <span style="color:#555;">${label}</span>
-      <span style="font-weight:bold;">${value}</span>
+      <span style="color:#555;">${esc(label)}</span>
+      <span style="font-weight:bold;">${esc(value)}</span>
     </div>
   `
 }
@@ -102,12 +115,12 @@ export function printReceipt({ studentName, className, monthText, amount, date, 
     ${baseStyle}
     <div style="direction: rtl; font-family: sans-serif; padding: 24px; display:flex; justify-content:center;">
       <div style="width:100%; max-width:460px; border:2px solid #047857; border-radius:10px; padding:24px; position:relative;">
-        ${isDuplicate ? `<div style="text-align:center; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:8px; padding:6px; font-size:13px; font-weight:bold; margin-bottom:10px;">⚠️ نسخة مكررة — طُبع هذا الوصل ${duplicateCount} مرات</div>` : ""}
+        ${isDuplicate ? `<div style="text-align:center; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:8px; padding:6px; font-size:13px; font-weight:bold; margin-bottom:10px;">⚠️ نسخة مكررة — طُبع هذا الوصل ${esc(duplicateCount)} مرات</div>` : ""}
         ${headerHtml()}
         <h2 style="text-align:center; margin: 4px 0 2px 0; color:#047857;">وصل دفع اشتراك</h2>
         ${
           receiptNo
-            ? `<p style="text-align:center; font-size:11px; color:#888; margin:0 0 12px 0;">رقم الوصل: ${receiptNo}${isDuplicate ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}</p>`
+            ? `<p style="text-align:center; font-size:11px; color:#888; margin:0 0 12px 0;">رقم الوصل: ${esc(receiptNo)}${isDuplicate ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}</p>`
             : `<p style="margin:0 0 12px 0;"></p>`
         }
         <div style="margin-bottom: 8px;">
@@ -134,11 +147,12 @@ export function printReceipt({ studentName, className, monthText, amount, date, 
   setTimeout(() => window.print(), 100)
 }
 
-function miniReceiptRow(label, value) {
+// valueHtml : HTML déjà construit et échappé ; sinon value est échappée ici.
+function miniReceiptRow(label, value, valueHtml) {
   return `
     <div style="display:flex; justify-content:space-between; padding:2.5px 0; border-bottom:1px dashed #ddd; font-size:10px;">
-      <span style="color:#555;">${label}</span>
-      <span style="font-weight:bold;">${value}</span>
+      <span style="color:#555;">${esc(label)}</span>
+      <span style="font-weight:bold;">${valueHtml ?? esc(value)}</span>
     </div>
   `
 }
@@ -159,7 +173,7 @@ export function printReceiptsGrid({ monthText, receipts }) {
   const cardHtml = (r) => {
     const isPaid = !!r.paidDate
     const dateValue = isPaid
-      ? `<span style="color:#047857;">${r.paidDate} ✓</span>`
+      ? `<span style="color:#047857;">${esc(r.paidDate)} ✓</span>`
       : "............."
     return `
     <div style="border:1.5px dashed #047857; border-radius:6px; padding:7px 9px; display:flex; flex-direction:column; justify-content:space-between; height:100%; box-sizing:border-box; overflow:hidden;">
@@ -171,12 +185,12 @@ export function printReceiptsGrid({ monthText, receipts }) {
             <div style="color:#555;">${BRANCH_LABEL}</div>
           </div>
         </div>
-        <p style="text-align:center; font-weight:bold; color:#047857; margin:0 0 1px 0; font-size:11.5px;">وصل دفع اشتراك — ${r.monthText || monthText}</p>
-        <p style="text-align:center; font-size:8.5px; color:#888; margin:0 0 3px 0;">رقم الوصل: ${r.receiptNo}${r.isCopy ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}</p>
+        <p style="text-align:center; font-weight:bold; color:#047857; margin:0 0 1px 0; font-size:11.5px;">وصل دفع اشتراك — ${esc(r.monthText || monthText)}</p>
+        <p style="text-align:center; font-size:8.5px; color:#888; margin:0 0 3px 0;">رقم الوصل: ${esc(r.receiptNo)}${r.isCopy ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}</p>
         ${miniReceiptRow("اسم الطالب", r.studentName)}
         ${miniReceiptRow("القسم", r.className || "-")}
         ${miniReceiptRow("المبلغ المستحق", `${r.amount} د.ت`)}
-        ${miniReceiptRow("تاريخ الدفع", dateValue)}
+        ${miniReceiptRow("تاريخ الدفع", null, dateValue)}
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
         <span style="border-top:1px solid #333; padding-top:2px; font-size:7.5px; width:38%; text-align:center;">إمضاء المسؤول</span>

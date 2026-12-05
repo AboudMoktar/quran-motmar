@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { collection, onSnapshot, query, where, doc, setDoc, getDocs } from "firebase/firestore"
 import { db } from "../firebase"
+import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { scheduleLabel } from "./Classes"
 
@@ -20,7 +21,7 @@ const DAYS_LABELS = {
 }
 
 export default function Attendance() {
-  const { user, role } = useAuth()
+  const { user, role, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [students, setStudents] = useState([])
@@ -33,14 +34,12 @@ export default function Attendance() {
   const [history, setHistory] = useState([])
 
   useEffect(() => {
-    const q = role === "teacher"
-      ? query(collection(db, "classes"), where("teacherId", "==", user.uid))
-      : collection(db, "classes")
+    const q = classesQueryFor({ isAdminLevel, uid: user?.uid })
     const unsub = onSnapshot(q, (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [role, user])
+  }, [isAdminLevel, user])
 
   useEffect(() => {
     if (!classId) {
