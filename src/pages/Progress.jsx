@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, query, where, doc, setDoc, getDocs } from "firebase/firestore"
+import { collection, onSnapshot, query, where, doc, setDoc, getDocs, getDoc } from "firebase/firestore"
 import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
@@ -117,7 +117,32 @@ export default function Progress() {
     setOpenDates((prev) => ({ ...prev, [d]: !prev[d] }))
   }
 
-  const studentName = (id) => students.find((s) => s.id === id)?.name || id
+  // Élèves présents dans l'historique mais plus dans la classe (changés de
+  // classe ou supprimés) : la direction retrouve leur nom ; pour un enseignant,
+  // les règles ne permettent pas de lire un élève d'une autre classe.
+  const [otherNames, setOtherNames] = useState({})
+  useEffect(() => {
+    const known = new Set(students.map((s) => s.id))
+    const missing = [...new Set(classHistory.flatMap((e) => Object.keys(e.records || {})))].filter((id) => !known.has(id) && !(id in otherNames))
+    if (missing.length === 0) return
+    const load = async () => {
+      const found = {}
+      for (const id of missing) {
+        if (!isAdminLevel) { found[id] = null; continue }
+        try {
+          const snap = await getDoc(doc(db, "students", id))
+          found[id] = snap.exists() ? `${snap.data().name || "طالب"}${snap.data().deletedAt ? " (محذوف)" : " (قسم آخر)"}` : null
+        } catch {
+          found[id] = null
+        }
+      }
+      setOtherNames((prev) => ({ ...prev, ...found }))
+    }
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classHistory, students, isAdminLevel])
+
+  const studentName = (id) => students.find((s) => s.id === id)?.name || otherNames[id] || "طالب لم يعد في هذا القسم"
 
   return (
     <div>
@@ -287,7 +312,7 @@ export default function Progress() {
                         <div key={sid} className="text-xs">
                           <p className="font-medium text-gray-700 dark:text-gray-300 mb-0.5">{studentName(sid)}</p>
                           <p className="text-gray-500 dark:text-gray-400">
-                            {rec.surah ? `${surahName(rec.surah)} (${progressPercent(rec.surah)}%)` : "-"}
+                            {rec.surah ? `${surahName(rec.surah)} (${progressPercent(rec.surah)}%)` : "بدون سورة"}
                             {rec.hifz ? ` — حفظ: ${rec.hifz}` : ""}
                             {rec.tajwid ? ` — تجويد: ${rec.tajwid}` : ""}
                           </p>
