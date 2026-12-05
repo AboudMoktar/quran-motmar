@@ -285,13 +285,26 @@ export default function Dashboard() {
     }
   })()
 
+  // Présence des 14 derniers jours : taux, nombre de présents, de classes saisies.
+  const DAY_SHORT = ["أحد", "إثن", "ثلا", "أرب", "خمي", "جمع", "سبت"]
   const trendData = Array.from({ length: 14 }, (_, i) => {
     const d = daysAgo(13 - i)
-    const marks = trend
-      .filter((a) => a.date === d)
-      .flatMap((a) => Object.entries(a.records || {}).filter(([id]) => activeStudentIds.has(id)).map(([, v]) => v))
-    return { label: d.slice(8), value: rateOf(marks), title: `${d} : ${marks.length ? `${rateOf(marks)}% (${marks.length} تسجيل)` : "بدون تسجيل"}` }
+    const sheets = trend.filter((a) => a.date === d)
+    const marks = sheets.flatMap((a) => Object.entries(a.records || {}).filter(([id]) => activeStudentIds.has(id)).map(([, v]) => v))
+    const present = marks.filter(Boolean).length
+    const [yy, mm, dd] = d.split("-").map(Number)
+    const dayName = DAY_SHORT[new Date(yy, mm - 1, dd).getDay()]
+    return {
+      label: d.slice(8),
+      sublabel: dayName,
+      value: rateOf(marks),
+      detail: marks.length
+        ? `${dayName} ${d.slice(8)}/${d.slice(5, 7)} : ${rateOf(marks)}% — ${present} حاضر و ${marks.length - present} غائب، في ${sheets.length} ${sheets.length === 1 ? "قسم" : "أقسام"}`
+        : `${dayName} ${d.slice(8)}/${d.slice(5, 7)} : لم يُسجَّل الحضور في هذا اليوم`,
+    }
   })
+  const trendDays = trendData.filter((t) => t.value !== null)
+  const trendAvg = trendDays.length ? Math.round(trendDays.reduce((s, t) => s + t.value, 0) / trendDays.length) : null
 
   if (loading) {
     return <div className="text-center py-10 text-gray-500 dark:text-gray-400">جارٍ التحميل...</div>
@@ -322,7 +335,12 @@ export default function Dashboard() {
       <section className="mb-4 grid gap-3 sm:grid-cols-2">
         <div className="card">
           <p className="section-title">نسبة الحضور — آخر 14 يومًا</p>
-          <BarChart data={trendData} ariaLabel="نسبة الحضور اليومية خلال آخر 14 يومًا" />
+          <p className="-mt-2 mb-2 text-xs text-gray-500 dark:text-gray-400">
+            {trendDays.length
+              ? `المعدل : ${trendAvg}% على ${trendDays.length} ${trendDays.length === 1 ? "يوم" : "أيام"} مسجّلة من 14`
+              : "لم يُسجَّل أي حضور خلال آخر 14 يومًا."}
+          </p>
+          <BarChart data={trendData} threshold={LOW_ATTENDANCE_THRESHOLD} ariaLabel="نسبة الحضور اليومية خلال آخر 14 يومًا" />
         </div>
         <div className="card">
           <p className="section-title">اشتراكات {MONTH_LABELS[currentMonthKey.slice(5)]}</p>

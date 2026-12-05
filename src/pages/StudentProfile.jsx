@@ -10,7 +10,7 @@ import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled, STATUS_LABE
 import { monthLabel, monthsInRange, currentMonthKey } from "../utils/dates"
 import { printMultiSection } from "../utils/printReport"
 import { reportError } from "../utils/errors"
-import { Kpi, BarChart } from "../components/Charts"
+import { Kpi } from "../components/Charts"
 
 const STATUS_STYLES = {
   paid: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300",
@@ -112,7 +112,6 @@ export default function StudentProfile() {
   }))
   const owed = finance.reduce((s, f) => s + f.remaining, 0)
 
-  const recent = attendance.slice(0, 12).reverse().map((a) => ({ label: a.date.slice(5).replace("-", "/"), value: a.records[id] ? 100 : 0, title: `${a.date} : ${a.records[id] ? "حاضر" : "غائب"}` }))
 
   const handlePrint = () => {
     printMultiSection({
@@ -214,7 +213,16 @@ export default function StudentProfile() {
 
       <section className="card">
         <h3 className="section-title">الحضور — آخر الحصص</h3>
-        {recent.length ? <BarChart data={recent} ariaLabel="حضور الطالب في آخر الحصص" /> : <p className="text-sm text-gray-500 dark:text-gray-400">لا يوجد تسجيل حضور بعد.</p>}
+        {attendance.length ? (
+          <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6" aria-label="حضور الطالب في آخر الحصص">
+            {attendance.slice(0, 12).map((a) => (
+              <li key={a.date} className={`rounded-xl px-2 py-1.5 text-center text-xs ${a.records[id] ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-300"}`}>
+                <span className="block font-bold tabular-nums">{a.date.slice(8)}/{a.date.slice(5, 7)}</span>
+                {a.records[id] ? "حاضر" : "غائب"}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-gray-500 dark:text-gray-400">لا يوجد تسجيل حضور بعد.</p>}
       </section>
 
       <section className="card">
