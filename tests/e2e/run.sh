@@ -11,5 +11,6 @@ trap 'kill $PREVIEW' EXIT
 sleep 3
 python3 tests/e2e/validation.py
 python3 tests/e2e/responsive.py
+python3 tests/e2e/visual.py
 export BACKUP_PASSPHRASE=phrase-de-validation
 node scripts/restore-firestore.mjs --file /tmp/qm-app-backup.encrypted.json --project demo-restore-check --apply | tail -1

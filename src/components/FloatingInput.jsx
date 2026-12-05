@@ -30,7 +30,7 @@ export default function FloatingInput({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         required={required}
-        className={`w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 pt-4 pb-1.5 text-sm dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 ${endAdornment ? "pl-10" : ""} ${inputClassName}`}
+        className={`field pt-4 pb-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${endAdornment ? "pl-10" : ""} ${inputClassName}`}
         {...rest}
       />
       <label

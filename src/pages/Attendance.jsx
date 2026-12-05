@@ -198,11 +198,11 @@ export default function Attendance() {
         </p>
       )}
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
+      <div className="card mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => { setClassId(e.target.value); setHistoryStudentId("") }}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -221,12 +221,12 @@ export default function Attendance() {
           value={date}
           max={todayISO()}
           onChange={(e) => setDate(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
       </div>
 
       {classId && canMark && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
+        <div className="card mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">قائمة الطلاب</p>
           <div className="space-y-2">
             {students.map((s) => (
@@ -251,7 +251,7 @@ export default function Attendance() {
             <button
               onClick={handleSave}
               disabled={saving}
-              className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium mt-4 disabled:opacity-60"
+              className="btn-primary w-full min-h-[44px] mt-4 disabled:opacity-60"
             >
               {saving ? "جارٍ الحفظ..." : "حفظ الحضور"}
             </button>
@@ -261,12 +261,12 @@ export default function Attendance() {
       )}
 
       {classId && students.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
+        <div className="card">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل الحضور لطالب</p>
           <select
             value={historyStudentId}
             onChange={(e) => setHistoryStudentId(e.target.value)}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm mb-3 dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px] mb-3"
           >
             <option value="">اختر الطالب</option>
             {students.map((s) => (

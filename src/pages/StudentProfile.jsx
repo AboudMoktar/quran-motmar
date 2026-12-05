@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { doc, getDoc, getDocs, collection, query, where } from "firebase/firestore"
@@ -76,7 +77,7 @@ export default function StudentProfile() {
     load()
   }, [id, user, isAdminLevel])
 
-  if (state.loading) return <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400" role="status">جارٍ التحميل...</div>
+  if (state.loading) return <LoadingState />
   if (state.error) {
     return (
       <div className="space-y-3">
@@ -170,7 +171,7 @@ export default function StudentProfile() {
       </div>
 
       <section className="card flex items-center gap-4">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 to-deep-800 text-2xl font-bold text-white" aria-hidden="true">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-2xl font-bold text-white" aria-hidden="true">
           {(student.name || "?").charAt(0)}
         </div>
         <div className="min-w-0 flex-1">

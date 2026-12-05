@@ -1,6 +1,8 @@
-// Identité visuelle : vert émeraude et vert profond, blanc cassé, doré discret,
-// anthracite pour le mode sombre. La palette « gray » est remplacée par une
-// gamme chaude (clair) → anthracite (sombre) : tous les écrans en profitent.
+// Identité visuelle dérivée du logo officiel (vert d'eau #6EABA6, prune #5D4B5C) :
+// « emerald » = vert émeraude institutionnel accordé au logo, « deep » = vert
+// profond, « gold » = or doux, « plum » = prune du logo, « gray » = gamme chaude
+// (blanc cassé) → anthracite (mode sombre). Les écrans utilisent ces noms : la
+// palette entière se règle ici.
 export default {
   darkMode: "class",
   content: ["./index.html", "./src/**/*.{js,jsx}"],
@@ -23,18 +25,39 @@ export default {
           900: "#1b1d21",
           950: "#131417",
         },
+        emerald: {
+          50: "#eff8f6",
+          100: "#d7eeea",
+          200: "#b0ddd6",
+          300: "#82c4bb",
+          400: "#6eaba6",
+          500: "#3f8f86",
+          600: "#2a776f",
+          700: "#1f645d",
+          800: "#1a524c",
+          900: "#163f3b",
+          950: "#0c2724",
+        },
         deep: {
-          700: "#064e3b",
-          800: "#053b2d",
-          900: "#032a20",
+          700: "#174944",
+          800: "#12403b",
+          900: "#0b2b28",
         },
         gold: {
-          50: "#fbf6e6",
-          100: "#f5ead0",
-          400: "#d8b74f",
-          500: "#c9a227",
-          600: "#a8841f",
-          700: "#86691a",
+          50: "#fbf7ec",
+          100: "#f4ead2",
+          400: "#d6b65c",
+          500: "#c4a04a",
+          600: "#a7843a",
+          700: "#866a2f",
+        },
+        plum: {
+          50: "#f6f3f6",
+          100: "#ebe5ea",
+          400: "#8a7688",
+          600: "#6a5768",
+          700: "#5d4b5c",
+          800: "#4a3b49",
         },
       },
       borderRadius: {
@@ -44,7 +67,7 @@ export default {
       boxShadow: {
         sm: "0 1px 2px rgba(20, 24, 22, 0.04), 0 1px 3px rgba(20, 24, 22, 0.06)",
         card: "0 1px 2px rgba(20, 24, 22, 0.04), 0 4px 14px rgba(20, 24, 22, 0.06)",
-        lift: "0 8px 24px rgba(6, 78, 59, 0.18)",
+        lift: "0 10px 30px rgba(18, 64, 59, 0.18)",
       },
       keyframes: {
         slideUp: {

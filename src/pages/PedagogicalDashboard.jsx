@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { collection, onSnapshot, query, where } from "firebase/firestore"
@@ -255,12 +256,12 @@ export default function PedagogicalDashboard() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-bold text-gray-900 dark:text-white">📊 المتابعة البيداغوجية</h2>
+        <h2 className="page-title mb-0">المتابعة البيداغوجية</h2>
         {!loadingSessions && (
           <div className="flex gap-2">
             <button
               onClick={handleExportPdf}
-              className="flex items-center gap-1 bg-gray-700 text-white rounded-lg px-2.5 py-1.5 text-xs"
+              className="flex items-center gap-1 btn-plum px-2.5 py-1.5 text-xs"
             >
               <FileText size={14} />
               PDF
@@ -277,12 +278,12 @@ export default function PedagogicalDashboard() {
       </div>
 
       {loadingSessions && (
-        <p className="text-gray-400 dark:text-gray-500 text-sm text-center py-4">جارٍ التحميل...</p>
+        <LoadingState />
       )}
 
       {!loadingSessions && (
         <div className="space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3">
+          <div className="card space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
                 <Search size={16} className="text-emerald-700 dark:text-emerald-400" />
@@ -303,7 +304,7 @@ export default function PedagogicalDashboard() {
               <select
                 value={filterClassId}
                 onChange={(e) => handleFilterClassChange(e.target.value)}
-                className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-2 text-xs dark:bg-gray-700 dark:text-white"
+                className="field px-2 text-xs"
               >
                 <option value="">كل الأقسام</option>
                 {classOptionsForFilter.map((c) => (
@@ -315,7 +316,7 @@ export default function PedagogicalDashboard() {
                 <select
                   value={filterTeacherId}
                   onChange={(e) => handleFilterTeacherChange(e.target.value)}
-                  className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-2 text-xs dark:bg-gray-700 dark:text-white"
+                  className="field px-2 text-xs"
                 >
                   <option value="">كل الأساتذة</option>
                   {teacherOptionsForFilter.map((t) => (
@@ -327,7 +328,7 @@ export default function PedagogicalDashboard() {
               <select
                 value={filterSurah}
                 onChange={(e) => setFilterSurah(e.target.value)}
-                className="col-span-2 border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-2 text-xs dark:bg-gray-700 dark:text-white"
+                className="col-span-2 field px-2 text-xs"
               >
                 <option value="">كل السور</option>
                 {SURAHS.map((s) => (
@@ -341,7 +342,7 @@ export default function PedagogicalDashboard() {
                   type="date"
                   value={filterFrom}
                   onChange={(e) => setFilterFrom(e.target.value)}
-                  className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-2 text-xs dark:bg-gray-700 dark:text-white"
+                  className="field px-2 text-xs"
                 />
               </div>
               <div>
@@ -350,7 +351,7 @@ export default function PedagogicalDashboard() {
                   type="date"
                   value={filterTo}
                   onChange={(e) => setFilterTo(e.target.value)}
-                  className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-2 text-xs dark:bg-gray-700 dark:text-white"
+                  className="field px-2 text-xs"
                 />
               </div>
             </div>
@@ -400,7 +401,7 @@ export default function PedagogicalDashboard() {
                   <Wrapper
                     key={c.id}
                     onClick={isAdminLevel ? () => navigate(`/classes-progress?classId=${c.id}`) : undefined}
-                    className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between text-right"
+                    className="w-full card p-3 flex items-center justify-between text-right"
                   >
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{c.name}</p>
@@ -434,7 +435,7 @@ export default function PedagogicalDashboard() {
                     <button
                       key={t.id}
                       onClick={() => navigate(`/teachers-tracking?teacherId=${t.id}`)}
-                      className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between text-right"
+                      className="w-full card p-3 flex items-center justify-between text-right"
                     >
                       <div>
                         <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t.name}</p>
@@ -465,7 +466,7 @@ export default function PedagogicalDashboard() {
                   <Wrapper
                     key={`${s.classId}_${s.date}`}
                     onClick={isAdminLevel ? () => navigate(`/classes-progress?classId=${s.classId}`) : undefined}
-                    className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between text-right"
+                    className="w-full card p-3 flex items-center justify-between text-right"
                   >
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100">📅 {friendlyDate(s.date)} — {s.className}</p>

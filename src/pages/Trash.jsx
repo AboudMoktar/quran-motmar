@@ -121,7 +121,7 @@ export default function Trash() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-2 text-gray-900 dark:text-white">المحذوفات</h2>
+      <h2 className="page-title mb-2">المحذوفات</h2>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
         تُحذف الأقسام وحسابات الفريق نهائيًا بعد {RETENTION_DAYS} أيام إن لم تكن مرتبطة بسجلات. أما الطلاب فيبقون مؤرشفين هنا دائمًا حفاظًا على سجلات الحضور والتقدم والدفعات، ويمكن استعادتهم.
       </p>
@@ -132,7 +132,7 @@ export default function Trash() {
           const daysLeft = Math.max(0, Math.ceil((item.deletedAt + RETENTION_MS - Date.now()) / (24 * 60 * 60 * 1000)))
           const reasons = blocked[item.id]
           return (
-            <div key={`${item.col}-${item.id}`} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+            <div key={`${item.col}-${item.id}`} className="card p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{item.name || item.username || item.id}</p>
@@ -146,7 +146,7 @@ export default function Trash() {
               </div>
               {reasons && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">محفوظ لأنه {reasons.join("، ")}.</p>}
               <div className="flex gap-2 mt-2">
-                <button onClick={() => handleRestore(item)} className="flex-1 bg-emerald-700 text-white rounded-lg py-1.5 text-xs">استعادة</button>
+                <button onClick={() => handleRestore(item)} className="btn-primary flex-1 px-2 py-1.5 text-xs">استعادة</button>
                 <button onClick={() => handlePermanentDelete(item)} className="flex-1 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-lg py-1.5 text-xs">حذف نهائي</button>
               </div>
             </div>

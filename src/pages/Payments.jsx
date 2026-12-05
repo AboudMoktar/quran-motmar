@@ -290,11 +290,11 @@ export default function Payments() {
     <div>
       <h2 className="page-title">اشتراكات التلاميذ</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
+      <div className="card mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => selectClass(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {isAdminLevel && <option value={ALL_CLASSES}>كل الطلاب (كل الأقسام)</option>}
@@ -307,7 +307,7 @@ export default function Payments() {
           <select
             value={month}
             onChange={(e) => setMonth(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           >
             {MONTHS.map((m) => (
               <option key={m} value={m}>{MONTH_LABELS[m]}</option>
@@ -317,7 +317,7 @@ export default function Payments() {
             type="number"
             value={year}
             onChange={(e) => setYear(e.target.value)}
-            className="w-24 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field w-24 min-h-[44px]"
           />
         </div>
         <div className="flex items-center justify-between">
@@ -327,7 +327,7 @@ export default function Payments() {
           <select
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value)}
-            className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1 text-xs dark:bg-gray-700 dark:text-white"
+            className="field px-2 py-1 text-xs"
             title="ترتيب سجل الدفعات حسب التاريخ"
           >
             <option value="desc">الأحدث أولاً</option>
@@ -344,7 +344,7 @@ export default function Payments() {
               placeholder="بحث عن طالب..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full border border-gray-300 dark:border-gray-600 rounded-lg pr-9 pl-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+              className="field min-h-[44px] pr-9 pl-3"
             />
           </div>
 
@@ -361,7 +361,7 @@ export default function Payments() {
               ].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0) * -sortMul)
 
               return (
-                <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+                <div key={s.id} className="card p-3">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setExpandedId(expanded ? "" : s.id)}
@@ -435,7 +435,7 @@ export default function Payments() {
                         <div className="flex gap-2">
                           <button
                             onClick={() => openForm(s, "payment")}
-                            className="flex-1 bg-emerald-700 text-white rounded-lg py-1.5 text-xs"
+                            className="btn-primary flex-1 px-2 py-1.5 text-xs"
                           >
                             تسجيل دفعة
                           </button>
@@ -474,7 +474,7 @@ export default function Payments() {
             type="submit"
             form="payment-form"
             disabled={saving}
-            className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60"
+            className="btn-primary w-full min-h-[44px] disabled:opacity-60"
           >
             {saving ? "جارٍ الحفظ..." : "حفظ"}
           </button>
@@ -486,7 +486,7 @@ export default function Payments() {
             type="number"
             value={formAmount}
             onChange={(e) => setFormAmount(e.target.value)}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px]"
           />
           {formMode === "exemption" && (
             <>
@@ -494,7 +494,7 @@ export default function Payments() {
               <input
                 value={formReason}
                 onChange={(e) => setFormReason(e.target.value)}
-                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+                className="field min-h-[44px]"
               />
             </>
           )}
@@ -503,13 +503,13 @@ export default function Payments() {
             type="date"
             value={formDate}
             onChange={(e) => setFormDate(e.target.value)}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px]"
           />
           <label className="block text-xs text-gray-500 dark:text-gray-400">ملاحظة (اختياري)</label>
           <input
             value={formNote}
             onChange={(e) => setFormNote(e.target.value)}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px]"
           />
           {formMode === "payment" && (
             <p className="text-xs text-gray-400 dark:text-gray-500">طريقة الدفع: نقداً</p>

@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { onSnapshot } from "firebase/firestore"
 import { Link } from "react-router-dom"
@@ -204,8 +205,8 @@ export default function ClassNotebook() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-          📚 {selectedClass ? `كراس قسم ${selectedClass.name}` : "كراس القسم"}
+        <h2 className="page-title mb-0">
+          {selectedClass ? `كراس قسم ${selectedClass.name}` : "كراس القسم"}
         </h2>
         {/* رابط إلى المتابعة البيداغوجية (نظرة عامة + تصدير PDF/Excel)، مفتوح
             الآن للأستاذ أيضًا على بياناته الخاصة فقط. */}
@@ -218,11 +219,11 @@ export default function ClassNotebook() {
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
+      <div className="card mb-6">
         <select
           value={classId}
           onChange={(e) => setClassId(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -239,11 +240,11 @@ export default function ClassNotebook() {
       {classId && (
         <div className="space-y-2">
           {loadingSessions && (
-            <p className="text-gray-400 dark:text-gray-500 text-sm text-center py-4">جارٍ التحميل...</p>
+            <LoadingState />
           )}
 
           {!loadingSessions && sessions.map((session) => (
-            <div key={session.date} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+            <div key={session.date} className="card p-3">
               <button
                 onClick={() => toggleDate(session.date)}
                 className="w-full flex items-center justify-between"
@@ -318,7 +319,7 @@ export default function ClassNotebook() {
             type="submit"
             form="notebook-form"
             disabled={saving}
-            className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60"
+            className="btn-primary w-full min-h-[44px] disabled:opacity-60"
           >
             {saving ? "جارٍ الحفظ..." : "حفظ"}
           </button>
@@ -331,7 +332,7 @@ export default function ClassNotebook() {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+              className="field min-h-[44px]"
             />
           </div>
 
@@ -353,7 +354,7 @@ export default function ClassNotebook() {
                   <select
                     value={lesson.surah}
                     onChange={(e) => setLessonField(lesson.id, "surah", e.target.value)}
-                    className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+                    className="field min-h-[44px]"
                   >
                     <option value="">📖 اختر السورة</option>
                     {SURAHS.map((su) => (
@@ -367,7 +368,7 @@ export default function ClassNotebook() {
                       placeholder="🔢 من الآية"
                       value={lesson.fromAyah}
                       onChange={(e) => setLessonField(lesson.id, "fromAyah", e.target.value)}
-                      className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+                      className="field flex-1 min-h-[44px]"
                     />
                     <input
                       type="number"
@@ -375,7 +376,7 @@ export default function ClassNotebook() {
                       placeholder="🔢 إلى الآية"
                       value={lesson.toAyah}
                       onChange={(e) => setLessonField(lesson.id, "toAyah", e.target.value)}
-                      className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+                      className="field flex-1 min-h-[44px]"
                     />
                   </div>
                 </div>
@@ -396,7 +397,7 @@ export default function ClassNotebook() {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
-              className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+              className="field min-h-[44px]"
             />
           </div>
 

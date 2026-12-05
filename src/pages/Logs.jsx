@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { collection, getDocs, query, orderBy, limit } from "firebase/firestore"
 import { db } from "../firebase"
@@ -28,7 +29,7 @@ export default function Logs() {
   }, [])
 
   if (loading) {
-    return <div className="text-center py-10 text-gray-500 dark:text-gray-400">جارٍ التحميل...</div>
+    return <LoadingState />
   }
 
   return (
@@ -36,7 +37,7 @@ export default function Logs() {
       <h2 className="page-title">سجل النشاط</h2>
       <div className="space-y-2">
         {logs.map((log, i) => (
-          <div key={i} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+          <div key={i} className="card p-3">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{log.action}</p>
             {log.details && <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5">{log.details}</p>}
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">

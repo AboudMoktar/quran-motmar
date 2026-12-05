@@ -168,11 +168,11 @@ export default function Progress() {
     <div>
       <h2 className="page-title">التقدم القرآني</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
+      <div className="card mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => { setClassId(e.target.value); setHistoryStudentId("") }}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -184,7 +184,7 @@ export default function Progress() {
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
       </div>
 
@@ -195,7 +195,7 @@ export default function Progress() {
       )}
 
       {classId && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
+        <div className="card mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">تسجيل التقدم — {date}</p>
           <div className="space-y-4">
             {students.map((s) => {
@@ -206,7 +206,7 @@ export default function Progress() {
                   <select
                     value={rec.surah || ""}
                     onChange={(e) => setStudentField(s.id, "surah", Number(e.target.value))}
-                    className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm mb-2 dark:bg-gray-700 dark:text-white"
+                    className="field text-sm mb-2"
                   >
                     <option value="">اختر السورة المحفوظة</option>
                     {SURAHS.map((su) => (
@@ -263,7 +263,7 @@ export default function Progress() {
             <button
               onClick={handleSave}
               disabled={saving}
-              className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium mt-4 disabled:opacity-60"
+              className="btn-primary w-full min-h-[44px] mt-4 disabled:opacity-60"
             >
               {saving ? "جارٍ الحفظ..." : "حفظ التقدم"}
             </button>
@@ -272,12 +272,12 @@ export default function Progress() {
       )}
 
       {classId && students.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
+        <div className="card mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل تقدم طالب</p>
           <select
             value={historyStudentId}
             onChange={(e) => setHistoryStudentId(e.target.value)}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm mb-3 dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px] mb-3"
           >
             <option value="">اختر الطالب</option>
             {students.map((s) => (
@@ -312,7 +312,7 @@ export default function Progress() {
       )}
 
       {classId && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
+        <div className="card">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل القسم الكامل</p>
           <div className="space-y-2">
             {classHistory.map((entry) => {
