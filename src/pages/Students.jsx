@@ -273,6 +273,14 @@ export default function Students() {
   const handleFileSelected = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+    // AN-25 (xlsx 0.18.5) : on limite la surface d'attaque — fichier .xlsx
+    // uniquement, 1 Mo au plus (une liste d'élèves pèse quelques dizaines de Ko).
+    if (!/\.xlsx$/i.test(file.name) || file.size > 1024 * 1024) {
+      setImportErrors(["الملف غير مقبول : يجب أن يكون بصيغة .xlsx وأن لا يتجاوز حجمه 1 ميغابايت."])
+      setImportRows([])
+      e.target.value = ""
+      return
+    }
     const reader = new FileReader()
     reader.onload = async (evt) => {
       try {
@@ -628,7 +636,7 @@ export default function Students() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".xlsx,.xls,.csv"
+                accept=".xlsx"
                 onChange={handleFileSelected}
                 className="hidden"
               />

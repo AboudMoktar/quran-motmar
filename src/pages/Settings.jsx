@@ -13,6 +13,12 @@ import {
 
 const PROJECT_ID = db.app.options.projectId
 
+// Collections restaurables depuis l'application (vérifié par tests/rules/app-access.test.js).
+// Comptes, paiements, exonérations, reçus, compteur, journal et receipt_batches sont
+// protégés par les règles : leur restauration se fait avec scripts/restore-firestore.mjs.
+const APP_RESTORABLE = ["classes", "students", "attendance", "progress", "classNotebook", "settings"]
+const SCRIPT_ONLY = BACKUP_COLLECTIONS.filter((n) => !APP_RESTORABLE.includes(n))
+
 const COLLECTION_LABELS = {
   users: "الفريق", classes: "الأقسام", students: "الطلاب", attendance: "الحضور",
   progress: "التقدم القرآني", classNotebook: "كراس القسم", payments: "الدفعات",
@@ -156,7 +162,9 @@ export default function Settings() {
       setRestoreBackup(parsed)
       // État actuel de la base, pour détecter les doublons et les différences.
       const current = {}
-      const names = BACKUP_COLLECTIONS.filter((n) => Array.isArray(parsed.collections[n]))
+      // Depuis l'application, seules les collections que les règles de sécurité
+      // autorisent sont restaurées ; les autres passent par le script (README).
+      const names = APP_RESTORABLE.filter((n) => Array.isArray(parsed.collections[n]))
       for (const n of names) {
         const snap = await getDocs(collection(db, n))
         current[n] = new Map(snap.docs.map((d) => [d.id, serializeValue(d.data())]))
@@ -284,6 +292,9 @@ export default function Settings() {
 
         {plan && (
           <>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              من التطبيق تُستعاد : الأقسام، الطلاب، الحضور، التقدم، كراس القسم، الإعدادات. أما {SCRIPT_ONLY.map((n) => COLLECTION_LABELS[n] || n).join("، ")} فمحميّة وتُستعاد بسكربت الاستعادة (انظر README).
+            </p>
             <table className="w-full text-xs text-gray-700 dark:text-gray-200">
               <thead>
                 <tr className="text-gray-500 dark:text-gray-400">
@@ -321,9 +332,7 @@ export default function Settings() {
             <p className="font-medium">{restoreReport.dryRun ? "نتيجة المحاكاة (لم يُكتب شيء)" : "نتيجة الاستعادة"}</p>
             <p>{restoreReport.dryRun ? "سيُكتب" : "كُتب"} : {restoreReport.written} — تُجوهل : {restoreReport.skipped} — أخطاء : {restoreReport.errors.length}</p>
             {restoreReport.errors.slice(0, 10).map((e) => <p key={e} className="text-red-600 dark:text-red-400">{e}</p>)}
-            {restoreReport.errors.length > 0 && (
-              <p className="text-gray-500 dark:text-gray-400">بعض المجموعات (الوصولات، العدّاد، سجل النشاط) محمية بقواعد الأمان ولا يمكن استعادتها من التطبيق : استعمل سكربت الاستعادة الموثّق في README.</p>
-            )}
+
           </div>
         )}
       </div>

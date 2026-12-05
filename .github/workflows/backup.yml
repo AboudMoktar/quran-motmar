@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: Secrets absents — sauvegarde ignorée
         if: env.HAS_SECRETS != 'true'
-        run: echo "FIREBASE_BACKUP_SERVICE_ACCOUNT ou BACKUP_PASSPHRASE non configuré : rien à faire."
+        run: 'echo "Secrets FIREBASE_BACKUP_SERVICE_ACCOUNT ou BACKUP_PASSPHRASE absents, sauvegarde ignorée."'
 
       - uses: actions/checkout@v4
         if: env.HAS_SECRETS == 'true'

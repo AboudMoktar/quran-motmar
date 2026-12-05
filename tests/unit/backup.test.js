@@ -140,3 +140,19 @@ describe("sérialisation", () => {
     expect(stableStringify({ b: 1, a: { d: 2, c: 3 } })).toBe(stableStringify({ a: { c: 3, d: 2 }, b: 1 }))
   })
 })
+
+describe("intégrité du fichier chiffré", () => {
+  it("un octet modifié dans le fichier chiffré est détecté (AES-GCM)", async () => {
+    const enc = await encryptBackup(await buildBackup({ collections: sample() }), "motdepasse-solide")
+    const bytes = Uint8Array.from(atob(enc.data), (c) => c.charCodeAt(0))
+    bytes[10] ^= 1
+    let bin = ""; bytes.forEach((b) => { bin += String.fromCharCode(b) })
+    await expect(decryptBackup({ ...enc, data: btoa(bin) }, "motdepasse-solide")).rejects.toThrow()
+  })
+  it("deux chiffrements du même contenu diffèrent (sel et IV aléatoires)", async () => {
+    const b = await buildBackup({ collections: sample() })
+    const [x, y] = await Promise.all([encryptBackup(b, "motdepasse-solide"), encryptBackup(b, "motdepasse-solide")])
+    expect(x.data).not.toBe(y.data)
+    expect(x.kdf.salt).not.toBe(y.kdf.salt)
+  })
+})

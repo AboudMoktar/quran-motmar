@@ -53,7 +53,7 @@
 ## Émulateurs et démonstration
 
 ```bash
-npx firebase emulators:start --only firestore,auth --project quran-motmar-7e99c
+npx firebase emulators:start --only firestore,auth --project demo-quran-motmar
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node scripts/demo-seed.mjs
 VITE_USE_EMULATORS=1 npm run dev     # comptes : admin / farouk / zomrda, mot de passe demo1234
 ```
@@ -63,6 +63,6 @@ VITE_USE_EMULATORS=1 npm run dev     # comptes : admin / farouk / zomrda, mot de
 1. Sauvegarde complète chiffrée (Paramètres) et vérification du fichier.
 2. Fusion des pull requests dans `main` → déploiement automatique de l'application.
 3. Un compte de direction ouvre « الاشتراكات » une fois (initialise le compteur de reçus de l'année).
-4. Publication des règles : `npx firebase deploy --only firestore:rules --project quran-motmar-7e99c`.
+4. Publication des règles : `npx firebase deploy --only firestore:rules --project demo-quran-motmar`.
 5. Vérification avec un compte enseignant (ses classes seulement) et un compte de direction.
 6. Firebase Console → Authentication : désactiver les comptes des anciens membres.

@@ -8,6 +8,7 @@ Interface entièrement en arabe (RTL), pensée pour le téléphone, installable 
 
 - Guide d'utilisation (arabe) : [docs/GUIDE-UTILISATEUR.md](docs/GUIDE-UTILISATEUR.md)
 - Documentation technique détaillée : [docs/TECHNIQUE.md](docs/TECHNIQUE.md)
+- **Procédure de mise en production** : [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md)
 
 ## Démarrage
 
@@ -25,7 +26,7 @@ Prérequis : Node 20+ ; Java 17+ pour l'émulateur Firestore (tests des règles)
 | --- | --- |
 | `npm run lint` | ESLint (React, hooks) |
 | `npm test` | Tests unitaires (Vitest) : finances, dates, sauvegarde, impression |
-| `npm run test:rules` | Règles Firestore et numérotation des reçus sur l'émulateur |
+| `npm run test:rules` | Règles Firestore (3 rôles, inventaire de tous les accès de l'application) et numérotation des reçus, sur l'émulateur |
 | `npm run test:backup` | Sauvegarde chiffrée → base vidée → restauration → base identique |
 | `npm run check` | lint + tests unitaires + build |
 | `npm run test:all` | tous les tests |
@@ -100,6 +101,25 @@ et les garde 30 jours comme artefact GitHub. Il ne fait rien tant que ces deux s
 
 Le dépôt étant public, les artefacts sont téléchargeables par tout utilisateur GitHub connecté :
 ils sont donc **toujours chiffrés**, et inutilisables sans la phrase secrète.
+
+## Dépendance xlsx (AN-25)
+
+`xlsx@0.18.5` est la dernière version publiée sur npm ; les versions corrigées (0.20.x) ne sont distribuées
+que par le CDN de SheetJS. Mesures en place : bibliothèque chargée seulement pour un import ou un export,
+import réservé à la direction, fichiers `.xlsx` de 1 Mo au plus. Pour passer à la version officielle corrigée
+(ordinateur avec accès Internet) :
+
+```bash
+npm install https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+npm run check && npm run test:rules
+```
+
+## Secrets
+
+Le dépôt ne contient aucun secret. La clé `apiKey` de `src/firebase.js` est l'identifiant public de l'application
+web Firebase (présent dans toute application Firebase) : la protection des données repose sur les règles Firestore.
+Secrets GitHub utilisés : `FIREBASE_SERVICE_ACCOUNT` (déploiement, existant), `FIREBASE_BACKUP_SERVICE_ACCOUNT`
+et `BACKUP_PASSPHRASE` (sauvegarde automatique, à créer : voir docs/MISE-EN-PRODUCTION.md, étape 7).
 
 ## Déploiement
 

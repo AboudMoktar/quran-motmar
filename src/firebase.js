@@ -11,6 +11,11 @@ const firebaseConfig = {
   appId: "1:1089832085812:web:78a3ca0949c8467aebdd61"
 }
 
+// Mode émulateur (tests visuels) : projet « demo-… », qui ne peut JAMAIS
+// atteindre les vrais serveurs Firebase (garantie de Firebase pour ce préfixe).
+const USE_EMULATORS = import.meta.env.VITE_USE_EMULATORS === "1"
+if (USE_EMULATORS) firebaseConfig.projectId = "demo-quran-motmar"
+
 const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 // Cache local persistant (IndexedDB) : les écrans déjà consultés restent
@@ -36,7 +41,7 @@ export const LOGIN_DOMAIN = "quran-motmar.local"
 
 // Développement et tests visuels uniquement : VITE_USE_EMULATORS=1 branche
 // l'application sur les émulateurs locaux (jamais en production).
-if (import.meta.env.VITE_USE_EMULATORS === "1") {
+if (USE_EMULATORS) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true })
   connectAuthEmulator(secondaryAuth, "http://127.0.0.1:9099", { disableWarnings: true })
   connectFirestoreEmulator(db, "127.0.0.1", 8080)
