@@ -115,6 +115,10 @@ service cloud.firestore {
       allow update: if signedIn() && request.auth.uid == uid
         && onlyChanged(['lastActive'])
         && request.resource.data.lastActive is int;
+      // Un membre actif de la direction corrige son propre nom ou téléphone
+      // (jamais son rôle, son identifiant ni son statut).
+      allow update: if isDirection() && request.auth.uid == uid
+        && onlyChanged(['name', 'phone']);
 
       // La direction modifie les comptes teacher/staff (pas son propre rôle,
       // pas les comptes admin). Seul un admin modifie un compte admin.

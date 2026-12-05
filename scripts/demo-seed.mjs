@@ -4,12 +4,13 @@ import { getFirestore } from "firebase-admin/firestore"
 import { getAuth } from "firebase-admin/auth"
 
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Émulateurs requis")
-initializeApp({ projectId: "quran-motmar-7e99c" })
+initializeApp({ projectId: "demo-quran-motmar" })
 const db = getFirestore()
 const auth = getAuth()
 
 const users = [
   { uid: "admin", email: "admin@quran-motmar.local", role: "admin", name: "عبد الله المدير" },
+  { uid: "staff", email: "idara@quran-motmar.local", role: "staff", name: "الإدارية" },
   { uid: "t1", email: "farouk@quran-motmar.local", role: "teacher", name: "فاروق المهني", phone: "20123456" },
   { uid: "t2", email: "zomrda@quran-motmar.local", role: "teacher", name: "زمردة بن لزرق", phone: "22111222" },
 ]
