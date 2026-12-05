@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { collection, getDocs, onSnapshot, query, where } from "firebase/firestore"
 import { db } from "../firebase"
 import { ASSOCIATION_NAME, BRANCH_LABEL } from "../config"
-import { getMonthlyFee } from "./Settings"
+import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled } from "../utils/finance"
 import { scheduleLabel, scheduleDayKeys, timeForDate } from "./Classes"
 import { getSessionsForClass, buildReviewMessage } from "../utils/classNotebook"
 
@@ -158,9 +158,14 @@ export default function Messages() {
   const [customCopied, setCustomCopied] = useState(false)
   const [customNumbersCopied, setCustomNumbersCopied] = useState(false)
 
+  const [feeSettings, setFeeSettings] = useState(null)
   useEffect(() => {
-    getMonthlyFee().then(setMonthlyFee)
+    getFeeSettings().then(setFeeSettings)
   }, [])
+  // Tarif du mois choisi pour le rappel (historisé).
+  useEffect(() => {
+    if (feeSettings) setMonthlyFee(feeForMonth(feeSettings, `${year}-${month}`))
+  }, [feeSettings, year, month])
 
   const defaultStartMessage = () => {
     const className = startClass?.name || "القسم"
@@ -262,15 +267,25 @@ export default function Messages() {
     setLoadingUnpaid(true)
     try {
       const monthKey = `${year}-${month}`
-      const [studentsSnap, paymentsSnap] = await Promise.all([
+      const [studentsSnap, paymentsSnap, exemptionsSnap, settings] = await Promise.all([
         getDocs(collection(db, "students")),
         getDocs(query(collection(db, "payments"), where("month", "==", monthKey))),
+        getDocs(query(collection(db, "exemptions"), where("month", "==", monthKey))),
+        getFeeSettings(),
       ])
-      const students = studentsSnap.docs
+      const fee = feeForMonth(settings, monthKey)
+      const pays = paymentsSnap.docs.map((d) => d.data())
+      const exs = exemptionsSnap.docs.map((d) => d.data())
+      // AN-11 : rappel seulement si un reste est dû (partiels inclus, exonérés exclus,
+      // élèves en liste d'attente non facturés).
+      const unpaid = studentsSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((s) => !s.deletedAt && s.active !== false)
-      const paidIds = new Set(paymentsSnap.docs.map((d) => d.data().studentId))
-      const unpaid = students.filter((s) => !paidIds.has(s.id) && s.parentPhone && s.parentPhone.trim())
+        .filter((s) => isBilled(s) && s.parentPhone && s.parentPhone.trim())
+        .filter((s) => computeStudentMonth(
+          pays.filter((p) => p.studentId === s.id),
+          exs.filter((e) => e.studentId === s.id),
+          fee
+        ).remaining > 0)
       const recipients = unpaid.map((s) => ({ name: s.name, phone: s.parentPhone.trim() }))
       setUnpaidRecipients(recipients)
       setLoadingUnpaid(false)
@@ -290,7 +305,7 @@ export default function Messages() {
       ])
       const students = studentsSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((s) => !s.deletedAt && s.active !== false && s.parentPhone && s.parentPhone.trim())
+        .filter((s) => !s.deletedAt && s.active !== false && !s.waitlisted && s.parentPhone && s.parentPhone.trim())
       const records = attendanceSnap.docs
         .map((d) => d.data())
         .filter((a) => a.date >= absenceFrom && a.date <= absenceTo)

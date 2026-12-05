@@ -4,8 +4,7 @@ import { Search, ChevronDown, ChevronUp, Trash2, Printer, Zap } from "lucide-rea
 import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
-import { getMonthlyFee } from "./Settings"
-import { MONTHS, MONTH_LABELS, STATUS_LABELS, computeStudentMonth, monthLabel } from "../utils/finance"
+import { MONTHS, MONTH_LABELS, STATUS_LABELS, computeStudentMonth, monthLabel, getFeeSettings, feeForMonth, isBilled } from "../utils/finance"
 import { logActivity } from "../utils/activityLog"
 import { printReceipt } from "../utils/printReport"
 import { getOrCreateReceipt, registerReceiptPrint, ReceiptCounterMissingError, ensureReceiptCounter } from "../utils/receiptCounter"
@@ -27,6 +26,7 @@ const STATUS_STYLES = {
   partial: "bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300",
   unpaid: "bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300",
   exempt: "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300",
+  notBilled: "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300",
 }
 
 const ALL_CLASSES = "__all__"
@@ -46,7 +46,7 @@ export default function Payments() {
   const [classId, setClassId] = useState("")
   const [students, setStudents] = useState([])
   const [search, setSearch] = useState("")
-  const [monthlyFee, setMonthlyFee] = useState(null)
+  const [feeSettings, setFeeSettings] = useState(null)
   const now = new Date()
   const [year, setYear] = useState(String(now.getFullYear()))
   const [month, setMonth] = useState(MONTHS[now.getMonth()])
@@ -67,9 +67,14 @@ export default function Payments() {
   const [saving, setSaving] = useState(false)
 
   const monthKey = `${year}-${month}`
+  // Tarif du mois affiché (historisé : un changement n'est jamais rétroactif).
+  const monthlyFee = feeSettings ? feeForMonth(feeSettings, monthKey) : null
+  // Élève en liste d'attente ou inactif : non facturé.
+  const statFor = (student, sPayments, sExemptions) =>
+    computeStudentMonth(sPayments, sExemptions, monthlyFee || 0, { notBilled: !isBilled(student) })
 
   useEffect(() => {
-    getMonthlyFee().then(setMonthlyFee)
+    getFeeSettings().then(setFeeSettings)
   }, [])
 
   // La direction initialise le compteur de reçus de l'année affichée (à partir
@@ -145,7 +150,7 @@ export default function Payments() {
   const forStudent = (list, studentId) => list.filter((x) => x.studentId === studentId)
 
   const openForm = (student, mode) => {
-    const stat = computeStudentMonth(forStudent(payments, student.id), forStudent(exemptions, student.id), monthlyFee || 0)
+    const stat = statFor(student, forStudent(payments, student.id), forStudent(exemptions, student.id))
     setFormStudent(student)
     setFormMode(mode)
     setFormAmount(String(stat.remaining || ""))
@@ -207,6 +212,16 @@ export default function Payments() {
       setFormError("يرجى إدخال مبلغ صحيح")
       return
     }
+    // Trop-perçu bloqué : jamais plus que le reste dû du mois (décision du 5/12/2026).
+    const current = statFor(formStudent, forStudent(payments, formStudent.id), forStudent(exemptions, formStudent.id))
+    if (formMode === "payment" && amount > current.remaining) {
+      setFormError(`المبلغ أكبر من المتبقي لهذا الشهر. المتبقي : ${current.remaining} د.ت`)
+      return
+    }
+    if (formMode === "exemption" && amount > current.payable) {
+      setFormError(`مبلغ الإعفاء أكبر من المبلغ المستحق. الحد الأقصى : ${current.payable} د.ت`)
+      return
+    }
     setSaving(true)
     try {
       if (formMode === "payment") {
@@ -243,18 +258,17 @@ export default function Payments() {
     }
   }
 
+  // AN-09 : la mention « نسخة مكررة » dépend du nombre d'impressions DE CE
+  // PAIEMENT (payments.printCount), pas du reçu du mois : le 1er tirage d'un
+  // 2e versement n'est plus marqué comme copie. Le total par reçu reste compté.
   const handlePrintReceipt = async (studentName, className, payment) => {
-    let nextCount = (payment.printCount || 0) + 1
+    const nextCount = (payment.printCount || 0) + 1
     try {
-      const paymentMonthKey = payment.month || monthKey
-      const [pYear, pMonth] = paymentMonthKey.split("-")
-      nextCount = await registerReceiptPrint({ studentId: payment.studentId, year: pYear, month: pMonth })
-      // Mirror the authoritative count onto the payment doc too, so other
-      // screens (the receipts register in التقارير) that read printCount
-      // straight off the payment stay in sync.
       await updateDoc(doc(db, "payments", payment.id), { printCount: nextCount })
-    } catch {
-      // Printing still proceeds even if the counter update fails
+      const [pYear, pMonth] = (payment.month || monthKey).split("-")
+      await registerReceiptPrint({ studentId: payment.studentId, year: pYear, month: pMonth })
+    } catch (err) {
+      console.warn("Compteur d'impression non mis à jour", err?.code || err)
     }
     printReceipt({
       studentName,
@@ -338,7 +352,7 @@ export default function Payments() {
             {filteredStudents.map((s) => {
               const sPayments = forStudent(payments, s.id)
               const sExemptions = forStudent(exemptions, s.id)
-              const stat = computeStudentMonth(sPayments, sExemptions, monthlyFee || 0)
+              const stat = statFor(s, sPayments, sExemptions)
               const expanded = expandedId === s.id
               const sortMul = sortOrder === "desc" ? -1 : 1
               const history = [

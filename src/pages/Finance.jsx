@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react"
 import { collection, getDocs, query, where } from "firebase/firestore"
 import { db } from "../firebase"
-import { getMonthlyFee } from "./Settings"
-import { MONTHS, monthLabel, monthsInRange, lastDayOfMonth, computeStudentMonth, STATUS_LABELS } from "../utils/finance"
+import { MONTHS, monthLabel, monthsInRange, lastDayOfMonth, computeStudentMonth, STATUS_LABELS, getFeeSettings, feeForMonth, isBilled, recoveryRate } from "../utils/finance"
 import { exportExcelMultiSheet } from "../utils/exportExcel"
 import { printMultiSection } from "../utils/printReport"
 import { Search } from "lucide-react"
+
+function rateLabel(collected, payable) {
+  const r = recoveryRate(collected, payable)
+  return r === null ? "-" : `${r}%`
+}
 
 export default function Finance() {
   const [classes, setClasses] = useState([])
@@ -35,12 +39,12 @@ export default function Finance() {
     setError("")
     setSelectedStudentId("")
     try {
-      const [studentsSnap, classesSnap, paymentsSnap, exemptionsSnap, fee] = await Promise.all([
+      const [studentsSnap, classesSnap, paymentsSnap, exemptionsSnap, feeSettings] = await Promise.all([
         getDocs(collection(db, "students")),
         getDocs(collection(db, "classes")),
         getDocs(query(collection(db, "payments"), where("month", ">=", finStart), where("month", "<=", finEnd))),
         getDocs(query(collection(db, "exemptions"), where("month", ">=", finStart), where("month", "<=", finEnd))),
-        getMonthlyFee(),
+        getFeeSettings(),
       ])
 
       const allStudents = studentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -53,9 +57,11 @@ export default function Finance() {
       const allExemptions = exemptionsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
 
       const months = monthsInRange(finStart, finEnd)
-      const activeStudents = allStudents.filter((s) => !s.deletedAt && s.active !== false)
+      // Élèves non supprimés : un élève désactivé ou en attente n'est pas facturé,
+      // mais ses paiements passés restent comptés (l'historique ne change pas).
+      const activeStudents = allStudents.filter((s) => !s.deletedAt)
 
-      let totalDue = 0, totalPaid = 0, totalExempted = 0, totalRemaining = 0
+      let totalDue = 0, totalPaid = 0, totalExempted = 0, totalRemaining = 0, totalPayable = 0, totalCollected = 0, totalOverpaid = 0
       const byMonth = {}
       const byClass = {}
       const statusCounts = { paid: 0, partial: 0, unpaid: 0, exempt: 0 }
@@ -67,12 +73,21 @@ export default function Finance() {
           (!s.enrollDate || s.enrollDate <= cutoff) &&
           (classFilter === "all" || s.classId === classFilter)
         )
-        byMonth[mk] = { students: concerned.length, due: 0, paid: 0, exempted: 0, remaining: 0 }
+        const fee = feeForMonth(feeSettings, mk)
+        byMonth[mk] = { students: 0, due: 0, paid: 0, exempted: 0, remaining: 0, payable: 0, collected: 0 }
 
         concerned.forEach((s) => {
           const sPayments = allPayments.filter((p) => p.studentId === s.id && p.month === mk)
           const sExemptions = allExemptions.filter((ex) => ex.studentId === s.id && ex.month === mk)
-          const stat = computeStudentMonth(sPayments, sExemptions, fee)
+          const billed = isBilled(s)
+          if (!billed && sPayments.length === 0 && sExemptions.length === 0) return
+          const stat = computeStudentMonth(sPayments, sExemptions, fee, { notBilled: !billed })
+          byMonth[mk].students += 1
+          byMonth[mk].payable += stat.payable
+          byMonth[mk].collected += stat.collected
+          totalPayable += stat.payable
+          totalCollected += stat.collected
+          totalOverpaid += stat.overpaid
 
           totalDue += stat.due
           totalPaid += stat.paid
@@ -85,14 +100,16 @@ export default function Finance() {
           byMonth[mk].remaining += stat.remaining
 
           const className = classMap[s.classId] || "غير محدد"
-          if (!byClass[className]) byClass[className] = { students: new Set(), due: 0, paid: 0, exempted: 0, remaining: 0 }
+          if (!byClass[className]) byClass[className] = { students: new Set(), due: 0, paid: 0, exempted: 0, remaining: 0, payable: 0, collected: 0 }
+          byClass[className].payable += stat.payable
+          byClass[className].collected += stat.collected
           byClass[className].students.add(s.id)
           byClass[className].due += stat.due
           byClass[className].paid += stat.paid
           byClass[className].exempted += stat.exempted
           byClass[className].remaining += stat.remaining
 
-          statusCounts[stat.status]++
+          if (stat.status in statusCounts) statusCounts[stat.status]++
 
           if (stat.remaining > 0) {
             unpaidRows.push({
@@ -134,7 +151,7 @@ export default function Finance() {
         "المدفوع": byMonth[mk].paid,
         "المعفى": byMonth[mk].exempted,
         "المتبقي": byMonth[mk].remaining,
-        "نسبة الاستخلاص": byMonth[mk].due > 0 ? `${Math.round((byMonth[mk].paid / byMonth[mk].due) * 100)}%` : "-",
+        "نسبة الاستخلاص": rateLabel(byMonth[mk].collected, byMonth[mk].payable),
       }))
 
       const classRows = Object.entries(byClass).map(([name, v]) => ({
@@ -144,16 +161,18 @@ export default function Finance() {
         "المدفوع": v.paid,
         "المعفى": v.exempted,
         "المتبقي": v.remaining,
-        "نسبة الاستخلاص": v.due > 0 ? `${Math.round((v.paid / v.due) * 100)}%` : "-",
+        "نسبة الاستخلاص": rateLabel(v.collected, v.payable),
       }))
 
       setSummary({
         totalDue, totalPaid, totalExempted, totalRemaining,
-        rate: totalDue > 0 ? Math.round((totalPaid / totalDue) * 100) : 0,
+        // Taux = encaissé (hors trop-perçu) / net à payer (AN-12).
+        rate: recoveryRate(totalCollected, totalPayable) ?? 0,
+        totalPayable, totalCollected, totalOverpaid,
         statusCounts, months, byMonth, byClass, monthRows, classRows,
         unpaidRows, paymentRows, exemptionRows,
         studentsList: activeStudents,
-        fee,
+        feeSettings,
       })
     } catch {
       setError("حدث خطأ أثناء تحميل البيانات")
@@ -244,7 +263,7 @@ export default function Finance() {
         const stat = computeStudentMonth(
           payments.filter((p) => p.month === mk),
           exemptions.filter((e) => e.month === mk),
-          summary.fee
+          feeForMonth(summary.feeSettings, mk)
         )
         return { month: mk, ...stat }
       })

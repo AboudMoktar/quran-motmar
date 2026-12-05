@@ -61,6 +61,25 @@ export async function ensureReceiptCounter(year) {
   })
 }
 
+// Quand deux reçus sont créés au même instant, le second voit le compteur
+// changer sous lui : selon l'ordre des contrôles, Firestore répond « aborted »
+// ou « permission-denied » (la règle vérifie que le numéro suit exactement le
+// compteur). On relit alors le compteur et on recommence, quelques fois au plus.
+const RETRYABLE = new Set(["aborted", "failed-precondition", "permission-denied"])
+export async function withContentionRetry(fn, attempts = 8) {
+  let lastError
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn()
+    } catch (err) {
+      if (!RETRYABLE.has(err?.code)) throw err
+      lastError = err
+      await new Promise((r) => setTimeout(r, 40 + Math.random() * 120 * (i + 1)))
+    }
+  }
+  throw lastError
+}
+
 export class ReceiptCounterMissingError extends Error {
   constructor(year) {
     super(`Compteur de reçus ${year} absent`)
@@ -127,7 +146,7 @@ export async function getOrCreateReceipt({ studentId, studentName, classId, clas
     if (!counter.exists()) throw new ReceiptCounterMissingError(year)
   }
 
-  const receiptNo = await runTransaction(db, async (tx) => {
+  const receiptNo = await withContentionRetry(() => runTransaction(db, async (tx) => {
     const again = await tx.get(receiptRef)
     if (again.exists()) return again.data().receiptNo
     const counter = await tx.get(counterRef)
@@ -137,7 +156,7 @@ export async function getOrCreateReceipt({ studentId, studentName, classId, clas
     tx.update(counterRef, { last: seq, updatedAt: Date.now() })
     tx.set(receiptRef, { ...baseData, seq, receiptNo: number })
     return number
-  })
+  }))
 
   return { receiptNo, isNew: true }
 }

@@ -198,3 +198,9 @@ describe("Accès utilisés par l'application", () => {
   it("staff met un enseignant à la corbeille", () => assertSucceeds(updateDoc(doc(as("staff"), "users", "t2"), { deletedAt: 5 })))
   it("enseignant : paiements de sa classe pour un élève et un mois", () => assertSucceeds(getDocs(query(collection(as("t1"), "payments"), where("classId", "==", "c1"), where("studentId", "==", "s1"), where("month", "==", "2026-12")))))
 })
+
+describe("receipt_batches (ancienne collection)", () => {
+  it("la direction la lit (sauvegarde)", () => assertSucceeds(getDocs(collection(as("admin"), "receipt_batches"))))
+  it("personne n'y écrit", () => assertFails(setDoc(doc(as("admin"), "receipt_batches", "x"), { a: 1 })))
+  it("l'enseignant ne la lit pas", () => assertFails(getDocs(collection(as("t1"), "receipt_batches"))))
+})

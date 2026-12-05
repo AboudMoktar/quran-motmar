@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, addDoc, updateDoc, doc, query, where } from "firebase/firestore"
+import { collection, onSnapshot, addDoc, updateDoc, doc, query, where, getDocs } from "firebase/firestore"
 import { Search, Pencil } from "lucide-react"
 import { db } from "../firebase"
 import FAB from "../components/FAB"
@@ -199,6 +199,19 @@ export default function Classes() {
   }
 
   const handleDelete = async (c) => {
+    // AN-15 : une classe qui contient encore des élèves ne peut pas être supprimée.
+    try {
+      const snap = await getDocs(query(collection(db, "students"), where("classId", "==", c.id)))
+      const remaining = snap.docs.filter((d) => !d.data().deletedAt).length
+      if (remaining > 0) {
+        alert(`لا يمكن حذف القسم "${c.name}" لأنه يضم ${remaining} طالبًا. انقل الطلاب إلى قسم آخر أولاً.`)
+        return
+      }
+    } catch (err) {
+      console.error("Vérification des élèves de la classe impossible", err)
+      alert("تعذّر التحقق من طلاب القسم. أعد المحاولة.")
+      return
+    }
     if (confirm("هل تريد نقل هذا القسم إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.")) {
       await updateDoc(doc(db, "classes", c.id), { deletedAt: Date.now() })
       logActivity("نقل قسم إلى المحذوفات", c.name)

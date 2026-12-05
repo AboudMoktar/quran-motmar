@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { collection, getDocs, query, where } from "firebase/firestore"
 import { db } from "../firebase"
 import { PAYMENT_ALERT_DAY } from "../config"
-import { getMonthlyFee } from "./Settings"
+import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled } from "../utils/finance"
 
 // Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
 // toISOString() converts to UTC first, which shifts the calendar day back
@@ -57,6 +57,7 @@ export default function Dashboard() {
   const [notebookToday, setNotebookToday] = useState([])
   const [payments, setPayments] = useState([])
   const [monthlyFee, setMonthlyFee] = useState(null)
+  const [exemptions, setExemptions] = useState([])
   const [loading, setLoading] = useState(true)
   const [startDate, setStartDate] = useState(toLocalISODate(new Date()))
   const [endDate, setEndDate] = useState(toLocalISODate(new Date()))
@@ -70,14 +71,15 @@ export default function Dashboard() {
   useEffect(() => {
     const load = async () => {
       const todayStr = toLocalISODate(new Date())
-      const [classesSnap, studentsSnap, teachersSnap, attendanceSnap, notebookSnap, paymentsSnap, fee] = await Promise.all([
+      const [classesSnap, studentsSnap, teachersSnap, attendanceSnap, notebookSnap, paymentsSnap, exemptionsSnap, feeSettings] = await Promise.all([
         getDocs(collection(db, "classes")),
         getDocs(collection(db, "students")),
         getDocs(query(collection(db, "users"), where("role", "==", "teacher"))),
         getDocs(collection(db, "attendance")),
         getDocs(query(collection(db, "classNotebook"), where("date", "==", todayStr))),
         getDocs(query(collection(db, "payments"), where("month", "==", currentMonthKey))),
-        getMonthlyFee(),
+        getDocs(query(collection(db, "exemptions"), where("month", "==", currentMonthKey))),
+        getFeeSettings(),
       ])
       setClasses(classesSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
       setStudents(studentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
@@ -85,7 +87,8 @@ export default function Dashboard() {
       setAttendance(attendanceSnap.docs.map((d) => d.data()))
       setNotebookToday(notebookSnap.docs.map((d) => d.data()))
       setPayments(paymentsSnap.docs.map((d) => d.data()))
-      setMonthlyFee(fee)
+      setExemptions(exemptionsSnap.docs.map((d) => d.data()))
+      setMonthlyFee(feeForMonth(feeSettings, currentMonthKey))
       setLoading(false)
     }
     load()
@@ -99,7 +102,8 @@ export default function Dashboard() {
   // attendance rates — this keeps the dashboard dynamic: a rate never reflects a
   // student who was later removed or deactivated, even if old attendance records
   // for that student still exist in Firestore.
-  const activeStudentIds = new Set(students.filter((s) => s.active !== false).map((s) => s.id))
+  // AN-16 : élèves inactifs et en liste d'attente exclus des taux.
+  const activeStudentIds = new Set(students.filter((s) => s.active !== false && !s.waitlisted).map((s) => s.id))
 
   const marksInRange = (docs, from, to, classId) =>
     docs
@@ -159,13 +163,22 @@ export default function Dashboard() {
   }
 
   const lowAttendanceStudents = students
-    .filter((s) => s.active !== false)
+    .filter((s) => s.active !== false && !s.waitlisted)
     .map((s) => ({ ...s, rate: studentRate(s) }))
     .filter((s) => s.rate !== null && s.rate < LOW_ATTENDANCE_THRESHOLD)
     .sort((a, b) => a.rate - b.rate)
 
-  const paidStudentIds = new Set(payments.map((p) => p.studentId))
-  const unpaidStudents = students.filter((s) => s.active !== false && !paidStudentIds.has(s.id))
+  // AN-11 : « impayé » = reste dû > 0 (paiements partiels et exonérations pris en compte),
+  // pour les seuls élèves facturés (actifs, hors liste d'attente).
+  const unpaidStudents = students.filter((s) => {
+    if (!isBilled(s)) return false
+    const stat = computeStudentMonth(
+      payments.filter((p) => p.studentId === s.id),
+      exemptions.filter((e) => e.studentId === s.id),
+      monthlyFee || 0
+    )
+    return stat.remaining > 0
+  })
   const showPaymentAlert = dayOfMonth >= PAYMENT_ALERT_DAY
 
   const activeStudentsCount = students.filter((s) => s.active !== false).length

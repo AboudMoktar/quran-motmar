@@ -308,6 +308,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- receipt_batches (ancien système, lecture seule) --------------
+    // Collection présente en production, plus utilisée par l'application.
+    // Gardée lisible par la direction pour la sauvegarde ; aucune écriture.
+    match /receipt_batches/{batchId} {
+      allow read: if isDirection();
+      allow write: if false;
+    }
+
     // Tout le reste est refusé.
   }
 }

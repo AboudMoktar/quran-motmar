@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, query, where, doc, setDoc, getDocs } from "firebase/firestore"
+import { collection, onSnapshot, query, where, doc, setDoc, getDocs, getDoc } from "firebase/firestore"
+import { isFutureDate, todayISO } from "../utils/dates"
 import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
@@ -28,6 +29,8 @@ export default function Attendance() {
   const today = toLocalISODate(new Date())
   const [date, setDate] = useState(today)
   const [records, setRecords] = useState({})
+  const [saved, setSaved] = useState(null) // feuille telle qu'enregistrée (JSON) ou null
+  const [savedRecords, setSavedRecords] = useState({})
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState("")
   const [historyStudentId, setHistoryStudentId] = useState("")
@@ -48,7 +51,8 @@ export default function Attendance() {
     }
     const q = query(collection(db, "students"), where("classId", "==", classId))
     const unsub = onSnapshot(q, (snap) => {
-      setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
+      // AN-16 : seuls les élèves actifs et inscrits (hors liste d'attente) figurent sur la feuille.
+      setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt && s.active !== false && !s.waitlisted))
     })
     return unsub
   }, [classId])
@@ -59,7 +63,10 @@ export default function Attendance() {
       const snap = await getDocs(
         query(collection(db, "attendance"), where("classId", "==", classId), where("date", "==", date))
       )
-      setRecords(snap.empty ? {} : snap.docs[0].data().records || {})
+      const existing = snap.empty ? null : snap.docs[0].data()
+      setSaved(existing ? JSON.stringify(existing.records || {}) : null)
+      setSavedRecords(existing?.records || {})
+      setRecords({ ...(existing?.records || {}) })
     }
     load()
   }, [classId, date])
@@ -80,18 +87,41 @@ export default function Attendance() {
   }
 
   const handleSave = async () => {
-    setSaving(true)
     setMessage("")
+    if (isFutureDate(date)) {
+      setMessage("لا يمكن تسجيل الحضور لتاريخ لم يأتِ بعد.")
+      return
+    }
+    setSaving(true)
     try {
-      const fullRecords = {}
+      // Relecture juste avant d'écrire : la feuille a-t-elle changé entre-temps
+      // (autre téléphone) ? On ne l'écrase jamais sans confirmation.
+      const ref = doc(db, "attendance", `${classId}_${date}`)
+      const latest = await getDoc(ref)
+      const latestJson = latest.exists() ? JSON.stringify(latest.data().records || {}) : null
+      if (latestJson !== null && latestJson !== saved) {
+        if (!confirm("تم تعديل ورقة الحضور لهذا اليوم من جهاز آخر بعد فتحها. هل تريد استبدالها بما أدخلته؟")) {
+          setSaving(false)
+          return
+        }
+      } else if (saved !== null && !confirm("ورقة الحضور لهذا القسم وهذا التاريخ مسجّلة من قبل. هل تريد تحديثها؟")) {
+        setSaving(false)
+        return
+      }
+      // Conserver l'historique : les élèves qui ne sont plus dans la classe gardent
+      // leur marque d'origine sur cette feuille.
+      const base = latest.exists() ? latest.data().records || {} : savedRecords
+      const fullRecords = { ...base }
       students.forEach((s) => {
         fullRecords[s.id] = !!records[s.id]
       })
-      await setDoc(doc(db, "attendance", `${classId}_${date}`), {
+      await setDoc(ref, {
         classId,
         date,
         records: fullRecords,
       })
+      setSaved(JSON.stringify(fullRecords))
+      setSavedRecords(fullRecords)
       setMessage("تم حفظ الحضور بنجاح")
     } catch {
       setMessage("حدث خطأ أثناء الحفظ")
@@ -147,6 +177,7 @@ export default function Attendance() {
         <input
           type="date"
           value={date}
+          max={todayISO()}
           onChange={(e) => setDate(e.target.value)}
           className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
         />

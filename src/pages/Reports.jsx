@@ -396,8 +396,10 @@ export default function Reports() {
     try {
       const paymentMonthKey = p.month || ""
       const [pYear, pMonth] = paymentMonthKey.split("-")
-      const nextCount = await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth })
+      // Compteur par paiement (AN-09) ; le total par reçu est compté à part.
+      const nextCount = (p.printCount || 0) + 1
       await updateDoc(doc(db, "payments", p.id), { printCount: nextCount })
+      await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth }).catch(() => null)
       setReceipts((prev) => (prev ? prev.map((x) => (x.id === p.id ? { ...x, printCount: nextCount } : x)) : prev))
       printReceipt({
         studentName: student?.name || p.studentName || "-",
@@ -435,8 +437,9 @@ export default function Reports() {
         const student = students.find((s) => s.id === p.studentId)
         const cls = classes.find((c) => c.id === p.classId)
         const [pYear, pMonth] = (p.month || "").split("-")
-        const printCount = await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth })
+        const printCount = (p.printCount || 0) + 1
         await updateDoc(doc(db, "payments", p.id), { printCount })
+        await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth }).catch(() => null)
         printCounts[p.id] = printCount
         cards.push({
           studentId: p.studentId,

@@ -1,0 +1,55 @@
+name: Sauvegarde Firestore
+
+# Sauvegarde quotidienne chiffrée — compatible avec l'offre gratuite Spark.
+# Ne fait rien tant que les secrets ne sont pas configurés (voir README, « Sauvegarde automatique »).
+on:
+  schedule:
+    - cron: "17 1 * * *"   # chaque nuit à 02:17 heure de Tunis
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      HAS_SECRETS: ${{ secrets.FIREBASE_BACKUP_SERVICE_ACCOUNT != '' && secrets.BACKUP_PASSPHRASE != '' }}
+    steps:
+      - name: Secrets absents — sauvegarde ignorée
+        if: env.HAS_SECRETS != 'true'
+        run: echo "FIREBASE_BACKUP_SERVICE_ACCOUNT ou BACKUP_PASSPHRASE non configuré : rien à faire."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+
+      - uses: actions/setup-node@v4
+        if: env.HAS_SECRETS == 'true'
+        with:
+          node-version: 20
+
+      - name: Installer firebase-admin
+        if: env.HAS_SECRETS == 'true'
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12
+
+      - name: Exporter et chiffrer
+        if: env.HAS_SECRETS == 'true'
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_BACKUP_SERVICE_ACCOUNT }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          FIREBASE_PROJECT_ID: quran-motmar-7e99c
+        run: |
+          umask 077
+          printf '%s' "$SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          export BACKUP_OUTPUT="quran-motmar-backup-$(date -u +%Y-%m-%d).encrypted.json"
+          node scripts/backup-firestore.mjs
+          rm -f "$RUNNER_TEMP/sa.json"
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_SECRETS == 'true'
+        with:
+          name: quran-motmar-backup-${{ github.run_id }}
+          path: quran-motmar-backup-*.encrypted.json
+          retention-days: 30
+          if-no-files-found: error

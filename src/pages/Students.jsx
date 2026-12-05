@@ -204,6 +204,10 @@ export default function Students() {
     ).length
     const classCapacity = getCapacity(cls)
     const willWaitlist = currentSeats >= classCapacity
+    const duplicate = students.find(
+      (s) => s.id !== editingId && s.classId === form.classId && (s.name || "").trim().toLowerCase() === fullName.toLowerCase()
+    )
+    if (duplicate && !confirm(`يوجد طالب بنفس الاسم "${fullName}" في هذا القسم. هل تريد المتابعة رغم ذلك؟`)) return
     const data = {
       firstName,
       lastName,
@@ -303,6 +307,12 @@ export default function Students() {
         const parsed = []
         const errors = []
         const seenInFile = new Set()
+        // AN-14 : places déjà occupées par classe ; au-delà de la capacité,
+        // l'élève importé passe en liste d'attente, comme à la saisie manuelle.
+        const seats = {}
+        students.forEach((s) => {
+          if (!s.waitlisted) seats[s.classId] = (seats[s.classId] || 0) + 1
+        })
 
         rawRows.forEach((row, idx) => {
           const rowNum = idx + 2 // +1 for header row, +1 for 1-based
@@ -341,7 +351,9 @@ export default function Students() {
             return
           }
           seenInFile.add(key)
-
+          const capacity = getCapacity(cls)
+          const waitlisted = (seats[cls.id] || 0) >= capacity
+          if (!waitlisted) seats[cls.id] = (seats[cls.id] || 0) + 1
           const { firstName, lastName } = splitFullName(fullName)
           parsed.push({
             firstName,
@@ -355,9 +367,9 @@ export default function Students() {
             className: cls.name,
             enrollDate,
             active,
+            waitlisted,
           })
         })
-
         setImportRows(parsed)
         setImportErrors(errors)
       } catch {
@@ -658,7 +670,7 @@ export default function Students() {
                   {importRows.map((r, i) => (
                     <div key={i} className="text-xs text-gray-600 dark:text-gray-300 flex justify-between border-b border-gray-100 dark:border-gray-700 py-1 last:border-0">
                       <span>{r.name}</span>
-                      <span className="text-gray-400 dark:text-gray-500">{r.className}</span>
+                      <span className="text-gray-400 dark:text-gray-500">{r.className}{r.waitlisted ? " — قائمة الانتظار" : ""}</span>
                     </div>
                   ))}
                 </div>
