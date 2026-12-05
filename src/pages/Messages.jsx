@@ -1,18 +1,15 @@
 import { useEffect, useState } from "react"
 import { collection, getDocs, onSnapshot, query, where } from "firebase/firestore"
 import { db } from "../firebase"
-import { ASSOCIATION_NAME, BRANCH_LABEL } from "../config"
-import { getMonthlyFee } from "./Settings"
+import { ASSOCIATION_NAME, BRANCH_LABEL, LOW_ATTENDANCE_THRESHOLD } from "../config"
+import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled } from "../utils/finance"
 import { scheduleLabel, scheduleDayKeys, timeForDate } from "./Classes"
 import { getSessionsForClass, buildReviewMessage } from "../utils/classNotebook"
+import { toLocalISODate, MONTH_LABELS } from "../utils/dates"
+import { reportError } from "../utils/errors"
+import { confirmDialog } from "../components/UIProvider"
 
 const MONTHS = ["01","02","03","04","05","06","07","08","09","10","11","12"]
-const MONTH_LABELS = {
-  "01": "جانفي", "02": "فيفري", "03": "مارس", "04": "أفريل",
-  "05": "ماي", "06": "جوان", "07": "جويلية", "08": "أوت",
-  "09": "سبتمبر", "10": "أكتوبر", "11": "نوفمبر", "12": "ديسمبر"
-}
-const LOW_ATTENDANCE_THRESHOLD = 70
 
 const DAYS_LABELS = {
   sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
@@ -30,17 +27,6 @@ function dayNameForDate(dateStr) {
   if (!dateStr) return ""
   const idx = new Date(`${dateStr}T00:00:00`).getDay()
   return DAYS_LABELS[DAY_KEYS_BY_INDEX[idx]] || ""
-}
-
-// Formats a Date as a local YYYY-MM-DD string. toISOString() converts to UTC
-// first, which silently rolls the date back by one day for any positive UTC
-// offset (e.g. Tunisia, UTC+1) whenever it's applied to a local midnight —
-// exactly the bug that made "the next Sunday" come out as a Saturday.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
 }
 
 // Finds the soonest date (today or later) that falls on one of the class's
@@ -158,9 +144,14 @@ export default function Messages() {
   const [customCopied, setCustomCopied] = useState(false)
   const [customNumbersCopied, setCustomNumbersCopied] = useState(false)
 
+  const [feeSettings, setFeeSettings] = useState(null)
   useEffect(() => {
-    getMonthlyFee().then(setMonthlyFee)
+    getFeeSettings().then(setFeeSettings)
   }, [])
+  // Tarif du mois choisi pour le rappel (historisé).
+  useEffect(() => {
+    if (feeSettings) setMonthlyFee(feeForMonth(feeSettings, `${year}-${month}`))
+  }, [feeSettings, year, month])
 
   const defaultStartMessage = () => {
     const className = startClass?.name || "القسم"
@@ -252,7 +243,8 @@ export default function Messages() {
       setEnrolledRecipients(recipients)
       setLoadingEnrolled(false)
       return recipients
-    } catch {
+    } catch (err) {
+      console.error("[Messages]", err)
       setLoadingEnrolled(false)
       return []
     }
@@ -262,20 +254,31 @@ export default function Messages() {
     setLoadingUnpaid(true)
     try {
       const monthKey = `${year}-${month}`
-      const [studentsSnap, paymentsSnap] = await Promise.all([
+      const [studentsSnap, paymentsSnap, exemptionsSnap, settings] = await Promise.all([
         getDocs(collection(db, "students")),
         getDocs(query(collection(db, "payments"), where("month", "==", monthKey))),
+        getDocs(query(collection(db, "exemptions"), where("month", "==", monthKey))),
+        getFeeSettings(),
       ])
-      const students = studentsSnap.docs
+      const fee = feeForMonth(settings, monthKey)
+      const pays = paymentsSnap.docs.map((d) => d.data())
+      const exs = exemptionsSnap.docs.map((d) => d.data())
+      // AN-11 : rappel seulement si un reste est dû (partiels inclus, exonérés exclus,
+      // élèves en liste d'attente non facturés).
+      const unpaid = studentsSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((s) => !s.deletedAt && s.active !== false)
-      const paidIds = new Set(paymentsSnap.docs.map((d) => d.data().studentId))
-      const unpaid = students.filter((s) => !paidIds.has(s.id) && s.parentPhone && s.parentPhone.trim())
+        .filter((s) => isBilled(s) && s.parentPhone && s.parentPhone.trim())
+        .filter((s) => computeStudentMonth(
+          pays.filter((p) => p.studentId === s.id),
+          exs.filter((e) => e.studentId === s.id),
+          fee
+        ).remaining > 0)
       const recipients = unpaid.map((s) => ({ name: s.name, phone: s.parentPhone.trim() }))
       setUnpaidRecipients(recipients)
       setLoadingUnpaid(false)
       return recipients
-    } catch {
+    } catch (err) {
+      console.error("[Messages]", err)
       setLoadingUnpaid(false)
       return []
     }
@@ -286,11 +289,11 @@ export default function Messages() {
     try {
       const [studentsSnap, attendanceSnap] = await Promise.all([
         getDocs(collection(db, "students")),
-        getDocs(collection(db, "attendance")),
+        getDocs(query(collection(db, "attendance"), where("date", ">=", absenceFrom), where("date", "<=", absenceTo))),
       ])
       const students = studentsSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((s) => !s.deletedAt && s.active !== false && s.parentPhone && s.parentPhone.trim())
+        .filter((s) => !s.deletedAt && s.active !== false && !s.waitlisted && s.parentPhone && s.parentPhone.trim())
       const records = attendanceSnap.docs
         .map((d) => d.data())
         .filter((a) => a.date >= absenceFrom && a.date <= absenceTo)
@@ -312,7 +315,8 @@ export default function Messages() {
       setAbsenceRecipients(result)
       setLoadingAbsence(false)
       return result
-    } catch {
+    } catch (err) {
+      console.error("[Messages]", err)
       setLoadingAbsence(false)
       return []
     }
@@ -381,8 +385,8 @@ export default function Messages() {
         .map((d) => ({ id: d.id, ...d.data() }))
         .filter((s) => !s.deletedAt && s.active !== false && s.parentPhone && s.parentPhone.trim())
       setReviewStudents(students)
-    } catch {
-      setReviewError("تعذّر تحميل حصص هذا القسم")
+    } catch (err) {
+      setReviewError(reportError("Messages", err, "تعذّر تحميل حصص هذا القسم"))
     }
     setLoadingReviewSessions(false)
     setLoadingReviewStudents(false)
@@ -417,14 +421,14 @@ export default function Messages() {
 
   // إرسال فعلي فقط بعد تأكيد صريح من المستخدم (يذكر عدد المستلمين)، تمامًا
   // كما تنص المواصفات: "لا ترسل أي رسالة دون تأكيد نهائي من المستخدم".
-  const handleReviewConfirmSend = () => {
+  const handleReviewConfirmSend = async () => {
     setReviewError("")
     const recipients = reviewRecipients()
     if (recipients.length === 0) {
       setReviewError("لا يوجد مستلمون بأرقام هواتف صالحة ضمن الاختيار الحالي")
       return
     }
-    if (!confirm(`سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟`)) return
+    if (!(await confirmDialog({ message: `سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟` }))) return
     openSms(recipients.map((r) => r.phone), reviewText)
   }
 
@@ -443,8 +447,8 @@ export default function Messages() {
       setCustomStudents(list)
       setCustomSelectedIds(new Set(list.map((s) => s.id))) // الكل محدَّد افتراضيًا
       setCustomLoaded(true)
-    } catch {
-      setCustomError("تعذّر تحميل قائمة الطلاب")
+    } catch (err) {
+      setCustomError(reportError("Messages", err, "تعذّر تحميل قائمة الطلاب"))
     }
     setLoadingCustomStudents(false)
   }
@@ -473,7 +477,7 @@ export default function Messages() {
 
   // إرسال فعلي فقط بعد تأكيد صريح يذكر عدد المستلمين، بنفس مبدأ رسالة
   // المراجعة حسب القسم.
-  const handleCustomConfirmSend = () => {
+  const handleCustomConfirmSend = async () => {
     setCustomError("")
     if (!customText.trim()) {
       setCustomError("يرجى كتابة نص الرسالة")
@@ -484,7 +488,7 @@ export default function Messages() {
       setCustomError("لم يتم اختيار أي مستلم")
       return
     }
-    if (!confirm(`سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟`)) return
+    if (!(await confirmDialog({ message: `سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟` }))) return
     openSms(recipients.map((r) => r.phone), customText)
   }
 
@@ -522,9 +526,9 @@ export default function Messages() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الرسائل</h2>
+      <h2 className="page-title">الرسائل</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">نوع الرسالة</p>
         <select
           value={messageType}

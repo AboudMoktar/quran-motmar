@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, addDoc, updateDoc, doc, query, where } from "firebase/firestore"
+import { collection, onSnapshot, addDoc, updateDoc, doc, query, where, getDocs } from "firebase/firestore"
 import { Search, Pencil } from "lucide-react"
 import { db } from "../firebase"
 import FAB from "../components/FAB"
@@ -7,6 +7,9 @@ import BottomSheet from "../components/BottomSheet"
 import FloatingInput from "../components/FloatingInput"
 import FloatingSelect from "../components/FloatingSelect"
 import { logActivity } from "../utils/activityLog"
+import { reportError } from "../utils/errors"
+import { getCapacity, DEFAULT_CAPACITY } from "../utils/students"
+import { confirmDialog, notify } from "../components/UIProvider"
 
 const DAYS = [
   { key: "sun", label: "الأحد" },
@@ -19,17 +22,9 @@ const DAYS = [
 ]
 const DAY_KEYS_BY_INDEX = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
-const DEFAULT_CAPACITY = 20
 
 const emptyForm = { name: "", level: "", teacherId: "", schedule: [], capacity: String(DEFAULT_CAPACITY) }
 
-// السعة القصوى لهذا القسم (عدد الطلاب) — حقل اختياري لكل قسم؛ الأقسام
-// القديمة التي لا تملك هذا الحقل بعد تأخذ القيمة الافتراضية 20 دون أي
-// ترحيل يدوي للبيانات.
-export function getCapacity(c) {
-  const n = Number(c?.capacity)
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_CAPACITY
-}
 
 // ---------------------------------------------------------------------------
 // "الجدول الزمني" (schedule) — مصفوفة {day, timeFrom, timeTo}، توقيت مستقل
@@ -193,13 +188,26 @@ export default function Classes() {
         logActivity("إضافة قسم", data.name)
       }
       setSheetOpen(false)
-    } catch {
-      setError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setError(reportError("Classes", err, "حدث خطأ أثناء الحفظ"))
     }
   }
 
   const handleDelete = async (c) => {
-    if (confirm("هل تريد نقل هذا القسم إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.")) {
+    // AN-15 : une classe qui contient encore des élèves ne peut pas être supprimée.
+    try {
+      const snap = await getDocs(query(collection(db, "students"), where("classId", "==", c.id)))
+      const remaining = snap.docs.filter((d) => !d.data().deletedAt).length
+      if (remaining > 0) {
+        notify(`لا يمكن حذف القسم "${c.name}" لأنه يضم ${remaining} طالبًا. انقل الطلاب إلى قسم آخر أولاً.`, "error")
+        return
+      }
+    } catch (err) {
+      console.error("Vérification des élèves de la classe impossible", err)
+      notify("تعذّر التحقق من طلاب القسم. أعد المحاولة.", "error")
+      return
+    }
+    if ((await confirmDialog({ message: "هل تريد نقل هذا القسم إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.", danger: true }))) {
       await updateDoc(doc(db, "classes", c.id), { deletedAt: Date.now() })
       logActivity("نقل قسم إلى المحذوفات", c.name)
     }
@@ -211,7 +219,7 @@ export default function Classes() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الأقسام</h2>
+      <h2 className="page-title">الأقسام</h2>
 
       <div className="relative mb-4">
         <Search size={18} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -225,7 +233,7 @@ export default function Classes() {
 
       <div className="space-y-2">
         {filteredClasses.map((c) => (
-          <div key={c.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3 flex items-center justify-between">
+          <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between">
             <div>
               <p className="font-medium text-sm text-gray-900 dark:text-gray-100">{c.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">{c.level} - {c.teacherName}</p>
@@ -233,7 +241,7 @@ export default function Classes() {
               <p className="text-xs text-gray-400 dark:text-gray-500">السعة القصوى: {getCapacity(c)} طالب</p>
             </div>
             <div className="flex items-center gap-3">
-              <button onClick={() => openEdit(c)} className="text-emerald-700 dark:text-emerald-400">
+              <button onClick={() => openEdit(c)} className="text-emerald-700 dark:text-emerald-400" aria-label="تعديل">
                 <Pencil size={16} />
               </button>
               <button onClick={() => handleDelete(c)} className="text-red-600 dark:text-red-400 text-xs">

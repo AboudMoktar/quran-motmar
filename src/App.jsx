@@ -1,26 +1,37 @@
+import { lazy, Suspense } from "react"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import { AuthProvider, useAuth } from "./context/AuthContext"
 import { ThemeProvider } from "./context/ThemeContext"
 import Login from "./pages/Login"
 import Layout from "./components/Layout"
-import Dashboard from "./pages/Dashboard"
-import Teachers from "./pages/Teachers"
-import Classes from "./pages/Classes"
-import Students from "./pages/Students"
-import Attendance from "./pages/Attendance"
-import Payments from "./pages/Payments"
-import Finance from "./pages/Finance"
-import Progress from "./pages/Progress"
-import ClassNotebook from "./pages/ClassNotebook"
-import ClassesProgress from "./pages/ClassesProgress"
-import TeachersTracking from "./pages/TeachersTracking"
-import PedagogicalDashboard from "./pages/PedagogicalDashboard"
-import Reports from "./pages/Reports"
-import Messages from "./pages/Messages"
-import Settings from "./pages/Settings"
-import Logs from "./pages/Logs"
-import Trash from "./pages/Trash"
-import More from "./pages/More"
+import ErrorBoundary from "./components/ErrorBoundary"
+import UIProvider from "./components/UIProvider"
+
+// Chaque écran est chargé à la demande : le premier chargement ne contient que
+// la connexion, la mise en page et l'écran ouvert.
+const Dashboard = lazy(() => import("./pages/Dashboard"))
+const Teachers = lazy(() => import("./pages/Teachers"))
+const Classes = lazy(() => import("./pages/Classes"))
+const Students = lazy(() => import("./pages/Students"))
+const StudentProfile = lazy(() => import("./pages/StudentProfile"))
+const Attendance = lazy(() => import("./pages/Attendance"))
+const Payments = lazy(() => import("./pages/Payments"))
+const Finance = lazy(() => import("./pages/Finance"))
+const Progress = lazy(() => import("./pages/Progress"))
+const ClassNotebook = lazy(() => import("./pages/ClassNotebook"))
+const ClassesProgress = lazy(() => import("./pages/ClassesProgress"))
+const TeachersTracking = lazy(() => import("./pages/TeachersTracking"))
+const PedagogicalDashboard = lazy(() => import("./pages/PedagogicalDashboard"))
+const Reports = lazy(() => import("./pages/Reports"))
+const Messages = lazy(() => import("./pages/Messages"))
+const Settings = lazy(() => import("./pages/Settings"))
+const Logs = lazy(() => import("./pages/Logs"))
+const Trash = lazy(() => import("./pages/Trash"))
+const More = lazy(() => import("./pages/More"))
+
+function PageLoading() {
+  return <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400" role="status">جارٍ التحميل...</div>
+}
 
 function AdminRoute({ children }) {
   const { isAdminLevel } = useAuth()
@@ -34,22 +45,36 @@ function Home() {
 }
 
 function AppContent() {
-  const { user, loading } = useAuth()
+  const { user, loading, error, retry } = useAuth()
 
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center">جارٍ التحميل...</div>
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm text-gray-700 dark:text-gray-200">{error}</p>
+        <button onClick={retry} className="bg-emerald-700 text-white rounded-lg px-4 py-2 text-sm">
+          إعادة المحاولة
+        </button>
+      </div>
+    )
   }
 
   if (!user) return <Login />
 
   return (
     <Layout>
+      <ErrorBoundary>
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<AdminRoute><Dashboard /></AdminRoute>} />
         <Route path="/teachers" element={<AdminRoute><Teachers /></AdminRoute>} />
         <Route path="/classes" element={<AdminRoute><Classes /></AdminRoute>} />
         <Route path="/students" element={<Students />} />
+        <Route path="/students/:id" element={<StudentProfile />} />
         <Route path="/reports" element={<AdminRoute><Reports /></AdminRoute>} />
         <Route path="/finance" element={<AdminRoute><Finance /></AdminRoute>} />
         <Route path="/messages" element={<AdminRoute><Messages /></AdminRoute>} />
@@ -66,6 +91,8 @@ function AppContent() {
         <Route path="/pedagogical-dashboard" element={<PedagogicalDashboard />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
+      </Suspense>
+      </ErrorBoundary>
     </Layout>
   )
 }
@@ -75,7 +102,9 @@ function App() {
     <BrowserRouter>
       <AuthProvider>
         <ThemeProvider>
-          <AppContent />
+          <UIProvider>
+            <AppContent />
+          </UIProvider>
         </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>

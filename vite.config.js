@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // « prompt » : l'utilisateur est averti d'une nouvelle version (UpdatePrompt.jsx).
+      registerType: 'prompt',
       manifest: {
         name: 'الرابطة الوطنية للقرآن الكريم - الفرع المحلي بمعتمر',
         short_name: 'الرابطة القرآنية',
@@ -17,21 +18,21 @@ export default defineConfig({
         start_url: '/',
         dir: 'rtl',
         lang: 'ar',
+        orientation: 'portrait',
+        scope: '/',
         icons: [
-          {
-            src: 'icon-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-          },
-          {
-            src: 'icon-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-          },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Polices latines/étendues inutiles : seule la police arabe + latine de base est mise en cache.
+        globIgnores: ['**/*-cyrillic-*', '**/*-vietnamese-*'],
+        cleanupOutdatedCaches: true,
+        navigateFallback: 'index.html',
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
     }),
   ],

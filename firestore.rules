@@ -1,0 +1,321 @@
+rules_version = '2';
+
+// =============================================================================
+// Règles de sécurité Firestore — quran-motmar
+//
+// Principe : tout est refusé par défaut. Un utilisateur n'a des droits que si :
+//   - il est connecté ;
+//   - son document users/{uid} existe ;
+//   - son rôle est admin, staff ou teacher ;
+//   - son compte n'est pas supprimé (deletedAt vide).
+//
+// admin et staff = « direction » (mêmes droits, sauf sur les comptes admin).
+// teacher = uniquement les classes dont il est l'enseignant (classes.teacherId).
+//
+// Toute modification de ce fichier doit passer les tests :  npm run test:rules
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Identité ----------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function me() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function active() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && me().get('role', '') in ['admin', 'staff', 'teacher']
+        && me().get('deletedAt', null) == null;
+    }
+
+    function isDirection() {
+      return active() && me().role in ['admin', 'staff'];
+    }
+
+    function isAdmin() {
+      return active() && me().role == 'admin';
+    }
+
+    function isTeacher() {
+      return active() && me().role == 'teacher';
+    }
+
+    // ---------- Classes de l'enseignant ------------------------------------
+
+    function classPath(classId) {
+      return /databases/$(database)/documents/classes/$(classId);
+    }
+
+    // Vrai si l'utilisateur connecté est l'enseignant de cette classe (non supprimée).
+    function teaches(classId) {
+      return classId is string
+        && exists(classPath(classId))
+        && get(classPath(classId)).data.get('teacherId', '') == request.auth.uid
+        && get(classPath(classId)).data.get('deletedAt', null) == null;
+    }
+
+    // Identifiant de la forme "{classId}_{date}" (attendance, progress, classNotebook).
+    function classOfDocId(docId) {
+      return docId.split('_')[0];
+    }
+
+    function studentPath(studentId) {
+      return /databases/$(database)/documents/students/$(studentId);
+    }
+
+    // ---------- Aides de validation ----------------------------------------
+
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function unchanged(key) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([key]);
+    }
+
+    function isMonthKey(v) {
+      return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+    }
+
+    function isDateKey(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function positiveAmount(v) {
+      return (v is int || v is float) && v > 0 && v < 100000;
+    }
+
+    // ---------- users ------------------------------------------------------
+
+    match /users/{uid} {
+      // Chacun lit son propre profil (y compris supprimé, pour que l'application
+      // puisse le déconnecter proprement). La direction lit tous les profils.
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if isDirection();
+
+      // Création d'un compte enseignant ou administratif par la direction.
+      // Un compte admin ne se crée pas depuis l'application.
+      allow create: if isDirection()
+        && request.resource.data.role in ['teacher', 'staff']
+        && request.resource.data.get('deletedAt', null) == null
+        && request.resource.data.keys().hasOnly(['role', 'username', 'name', 'phone', 'deletedAt']);
+
+      // L'utilisateur lui-même ne peut modifier QUE lastActive.
+      allow update: if signedIn() && request.auth.uid == uid
+        && onlyChanged(['lastActive'])
+        && request.resource.data.lastActive is int;
+
+      // La direction modifie les comptes teacher/staff (pas son propre rôle,
+      // pas les comptes admin). Seul un admin modifie un compte admin.
+      allow update: if isDirection()
+        && uid != request.auth.uid
+        && resource.data.get('role', '') in ['teacher', 'staff']
+        && request.resource.data.role in ['teacher', 'staff'];
+      allow update: if isAdmin()
+        && request.resource.data.role in ['admin', 'staff', 'teacher']
+        && (uid != request.auth.uid || unchanged('role') && unchanged('deletedAt'));
+
+      allow delete: if isDirection()
+        && uid != request.auth.uid
+        && resource.data.get('role', '') in ['teacher', 'staff'];
+    }
+
+    // ---------- classes ----------------------------------------------------
+
+    match /classes/{classId} {
+      allow read: if isDirection();
+      allow read: if isTeacher() && resource.data.get('teacherId', '') == request.auth.uid;
+      allow create, update, delete: if isDirection();
+    }
+
+    // ---------- students ---------------------------------------------------
+
+    match /students/{studentId} {
+      allow read: if isDirection();
+      allow read: if isTeacher() && teaches(resource.data.get('classId', ''));
+
+      allow create, update, delete: if isDirection();
+
+      // L'enseignant inscrit un élève dans une de ses classes (jamais supprimé).
+      allow create: if isTeacher()
+        && teaches(request.resource.data.get('classId', ''))
+        && request.resource.data.get('deletedAt', null) == null
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+
+      // L'enseignant modifie un élève de ses classes, sans le sortir de ses
+      // classes et sans le supprimer.
+      allow update: if isTeacher()
+        && teaches(resource.data.get('classId', ''))
+        && teaches(request.resource.data.get('classId', ''))
+        && request.resource.data.get('deletedAt', null) == null
+        && unchanged('deletedAt');
+    }
+
+    // ---------- attendance / progress (id = "{classId}_{date}") -------------
+
+    match /attendance/{docId} {
+      allow get: if isDirection() || (isTeacher() && teaches(classOfDocId(docId)));
+      allow list: if isDirection() || (isTeacher() && teaches(resource.data.get('classId', '')));
+      allow create, update: if (isDirection() || (isTeacher() && teaches(request.resource.data.classId)))
+        && docId == request.resource.data.classId + '_' + request.resource.data.date
+        && isDateKey(request.resource.data.date)
+        && request.resource.data.records is map;
+      allow delete: if isDirection();
+    }
+
+    match /progress/{docId} {
+      allow get: if isDirection() || (isTeacher() && teaches(classOfDocId(docId)));
+      allow list: if isDirection() || (isTeacher() && teaches(resource.data.get('classId', '')));
+      allow create, update: if (isDirection() || (isTeacher() && teaches(request.resource.data.classId)))
+        && docId == request.resource.data.classId + '_' + request.resource.data.date
+        && isDateKey(request.resource.data.date)
+        && request.resource.data.records is map;
+      allow delete: if isDirection();
+    }
+
+    // ---------- classNotebook ----------------------------------------------
+
+    match /classNotebook/{docId} {
+      allow get: if isDirection() || (isTeacher() && teaches(classOfDocId(docId)));
+      allow list: if isDirection();
+      // Ses séances (même d'une classe qu'il n'a plus) ou celles de ses classes.
+      allow list: if isTeacher() && resource.data.get('teacherId', '') == request.auth.uid;
+      allow list: if isTeacher() && teaches(resource.data.get('classId', ''));
+
+      allow create, update: if (isDirection() || (isTeacher() && teaches(request.resource.data.classId)))
+        && docId == request.resource.data.classId + '_' + request.resource.data.date
+        && isDateKey(request.resource.data.date)
+        && request.resource.data.lessons is list;
+      allow delete: if isDirection() || (isTeacher() && teaches(resource.data.get('classId', '')));
+    }
+
+    // ---------- payments ---------------------------------------------------
+
+    match /payments/{paymentId} {
+      allow read: if isDirection();
+      allow read: if isTeacher() && teaches(resource.data.get('classId', ''));
+
+      // Encaissement : direction, ou enseignant pour un élève de ses classes.
+      allow create: if (isDirection() || (isTeacher() && teaches(request.resource.data.classId)))
+        && request.resource.data.recordedBy == request.auth.uid
+        && positiveAmount(request.resource.data.amount)
+        && isMonthKey(request.resource.data.month)
+        && request.resource.data.studentId is string
+        && exists(studentPath(request.resource.data.studentId))
+        && get(studentPath(request.resource.data.studentId)).data.get('classId', '') == request.resource.data.classId;
+
+      // Seul le compteur d'impressions peut changer, et seulement en augmentant.
+      allow update: if (isDirection() || (isTeacher() && teaches(resource.data.get('classId', ''))))
+        && onlyChanged(['printCount'])
+        && request.resource.data.printCount is int
+        && request.resource.data.printCount >= resource.data.get('printCount', 0);
+
+      allow delete: if isDirection();
+    }
+
+    // ---------- exemptions -------------------------------------------------
+
+    match /exemptions/{exemptionId} {
+      allow read: if isDirection();
+      allow read: if isTeacher() && teaches(resource.data.get('classId', ''));
+      allow create: if isDirection()
+        && request.resource.data.recordedBy == request.auth.uid
+        && positiveAmount(request.resource.data.amount)
+        && isMonthKey(request.resource.data.month);
+      allow delete: if isDirection();
+    }
+
+    // ---------- receipts (id = "{AAAA}-{MM}_{studentId}") -------------------
+
+    match /receipts/{receiptId} {
+      allow read: if isDirection();
+      allow read: if isTeacher() && teaches(resource.data.get('classId', ''));
+      // Lecture d'un reçu qui n'existe pas encore (vérification avant création).
+      allow get: if isTeacher() && resource == null
+        && exists(studentPath(receiptId.split('_')[1]))
+        && teaches(get(studentPath(receiptId.split('_')[1])).data.get('classId', ''));
+
+      // Nouveau reçu : son numéro (seq) doit être exactement la nouvelle valeur
+      // du compteur annuel, incrémenté dans la même transaction.
+      allow create: if (isDirection() || (isTeacher() && teaches(request.resource.data.classId)))
+        && receiptId == request.resource.data.month + '_' + request.resource.data.studentId
+        && request.resource.data.seq is int
+        && getAfter(/databases/$(database)/documents/counters/$('receipts-' + request.resource.data.year)).data.last == request.resource.data.seq
+        && (
+          !exists(/databases/$(database)/documents/counters/$('receipts-' + request.resource.data.year))
+          || get(/databases/$(database)/documents/counters/$('receipts-' + request.resource.data.year)).data.last == request.resource.data.seq - 1
+        );
+
+      // Reprise d'un ancien numéro déjà imprimé (paiements antérieurs au
+      // système de reçus) : direction uniquement, sans numéro d'ordre.
+      allow create: if isDirection()
+        && receiptId == request.resource.data.month + '_' + request.resource.data.studentId
+        && !('seq' in request.resource.data);
+
+      // Seul le compteur d'impressions évolue, d'une unité à la fois.
+      allow update: if (isDirection() || (isTeacher() && teaches(resource.data.get('classId', ''))))
+        && onlyChanged(['printCount'])
+        && request.resource.data.printCount == resource.data.get('printCount', 0) + 1;
+
+      // Un numéro de reçu n'est jamais supprimé (il ne doit jamais être réattribué).
+      allow delete: if false;
+    }
+
+    // ---------- counters (numérotation annuelle des reçus) ----------------
+
+    match /counters/{counterId} {
+      allow read: if active();
+      // Initialisation par la direction uniquement (à partir du plus grand
+      // numéro existant de l'année), jamais par un enseignant.
+      allow create: if isDirection() && request.resource.data.last is int && request.resource.data.last >= 0;
+      // Le compteur ne fait qu'avancer d'une unité.
+      allow update: if active() && request.resource.data.last == resource.data.last + 1
+        && onlyChanged(['last', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- activity_logs ----------------------------------------------
+
+    match /activity_logs/{logId} {
+      allow read: if isDirection();
+      allow create: if active()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.action is string
+        && request.resource.data.timestamp is int
+        && request.resource.data.keys().hasOnly(['action', 'details', 'userId', 'userName', 'timestamp']);
+      allow update, delete: if false;
+    }
+
+    // ---------- settings ---------------------------------------------------
+
+    match /settings/{settingId} {
+      allow read: if active();
+      allow create, update: if isDirection()
+        && (!('monthlyFee' in request.resource.data)
+            || (request.resource.data.monthlyFee is number && request.resource.data.monthlyFee >= 0));
+      allow delete: if false;
+    }
+
+    // ---------- receipt_batches (ancien système, lecture seule) --------------
+    // Collection présente en production, plus utilisée par l'application.
+    // Gardée lisible par la direction pour la sauvegarde ; aucune écriture.
+    match /receipt_batches/{batchId} {
+      allow read: if isDirection();
+      allow write: if false;
+    }
+
+    // Tout le reste est refusé.
+  }
+}

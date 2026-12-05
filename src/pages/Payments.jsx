@@ -2,41 +2,43 @@ import { useEffect, useState } from "react"
 import { collection, onSnapshot, query, where, addDoc, deleteDoc, doc, updateDoc } from "firebase/firestore"
 import { Search, ChevronDown, ChevronUp, Trash2, Printer, Zap } from "lucide-react"
 import { db } from "../firebase"
+import { isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
+import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
-import { getMonthlyFee } from "./Settings"
-import { MONTHS, MONTH_LABELS, STATUS_LABELS, computeStudentMonth, monthLabel } from "../utils/finance"
+import { MONTHS, MONTH_LABELS, STATUS_LABELS, computeStudentMonth, monthLabel, getFeeSettings, feeForMonth, isBilled } from "../utils/finance"
 import { logActivity } from "../utils/activityLog"
 import { printReceipt } from "../utils/printReport"
-import { getOrCreateReceipt, registerReceiptPrint } from "../utils/receiptCounter"
+import { getOrCreateReceipt, registerReceiptPrint, ReceiptCounterMissingError, ensureReceiptCounter } from "../utils/receiptCounter"
 import BottomSheet from "../components/BottomSheet"
-
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1). Matters here
-// because handleQuickPay uses this as the actual recorded payment date.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
+import { confirmDialog, notify } from "../components/UIProvider"
 
 const STATUS_STYLES = {
   paid: "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300",
   partial: "bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300",
   unpaid: "bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300",
   exempt: "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300",
+  notBilled: "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300",
 }
 
 const ALL_CLASSES = "__all__"
 
+function paymentErrorMessage(err) {
+  if (err instanceof ReceiptCounterMissingError) {
+    return `ترقيم الوصولات لسنة ${err.year} غير مهيّأ بعد. يرجى أن يفتح أحد أعضاء الإدارة صفحة الاشتراكات مرة واحدة ثم أعد المحاولة.`
+  }
+  if (err?.code === "permission-denied") return "ليست لديك صلاحية لهذه العملية."
+  if (err?.code === "unavailable") return "لا يوجد اتصال بالإنترنت. أعد المحاولة بعد الاتصال."
+  return "حدث خطأ أثناء الحفظ"
+}
+
 export default function Payments() {
-  const { user, role, isAdminLevel } = useAuth()
+  const { user, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [students, setStudents] = useState([])
   const [search, setSearch] = useState("")
-  const [monthlyFee, setMonthlyFee] = useState(null)
+  const [feeSettings, setFeeSettings] = useState(null)
   const now = new Date()
   const [year, setYear] = useState(String(now.getFullYear()))
   const [month, setMonth] = useState(MONTHS[now.getMonth()])
@@ -57,20 +59,30 @@ export default function Payments() {
   const [saving, setSaving] = useState(false)
 
   const monthKey = `${year}-${month}`
+  // Tarif du mois affiché (historisé : un changement n'est jamais rétroactif).
+  const monthlyFee = feeSettings ? feeForMonth(feeSettings, monthKey) : null
+  // Élève en liste d'attente ou inactif : non facturé.
+  const statFor = (student, sPayments, sExemptions) =>
+    computeStudentMonth(sPayments, sExemptions, monthlyFee || 0, { notBilled: !isBilled(student) })
 
   useEffect(() => {
-    getMonthlyFee().then(setMonthlyFee)
+    getFeeSettings().then(setFeeSettings)
   }, [])
 
+  // La direction initialise le compteur de reçus de l'année affichée (à partir
+  // du plus grand numéro existant) pour que les enseignants puissent encaisser.
   useEffect(() => {
-    const q = role === "teacher"
-      ? query(collection(db, "classes"), where("teacherId", "==", user.uid))
-      : collection(db, "classes")
+    if (!isAdminLevel) return
+    ensureReceiptCounter(year).catch((err) => console.error("Initialisation du compteur de reçus", err))
+  }, [isAdminLevel, year])
+
+  useEffect(() => {
+    const q = classesQueryFor({ isAdminLevel, uid: user?.uid })
     const unsub = onSnapshot(q, (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [role, user])
+  }, [isAdminLevel, user])
 
   // Restore last-used class once the class list is loaded, for faster reuse
   useEffect(() => {
@@ -80,7 +92,10 @@ export default function Payments() {
       if (lastClassId && classes.some((c) => c.id === lastClassId)) {
         setClassId(lastClassId)
       }
-    } catch {}
+    } catch (err) {
+     console.error("[Payments]", err)
+      // stockage local indisponible (navigation privée) : pas de classe mémorisée
+    }
   }, [classes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectClass = (id) => {
@@ -89,10 +104,15 @@ export default function Payments() {
     setSearch("")
     try {
       if (id) localStorage.setItem("quran_motmar_last_payment_class", id)
-    } catch {}
+    } catch (err) {
+     console.error("[Payments]", err)
+      // stockage local indisponible : sans conséquence
+    }
   }
 
   useEffect(() => {
+    // « Tous les élèves » est réservé à la direction.
+    if (classId === ALL_CLASSES && !isAdminLevel) { setClassId(""); return }
     if (!classId) { setStudents([]); return }
     const q = classId === ALL_CLASSES
       ? collection(db, "students")
@@ -101,10 +121,10 @@ export default function Payments() {
       setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
     })
     return unsub
-  }, [classId])
+  }, [classId, isAdminLevel])
 
   useEffect(() => {
-    if (!classId) return
+    if (!classId || (classId === ALL_CLASSES && !isAdminLevel)) return
     const q = classId === ALL_CLASSES
       ? query(collection(db, "payments"), where("month", "==", monthKey))
       : query(collection(db, "payments"), where("classId", "==", classId), where("month", "==", monthKey))
@@ -112,10 +132,10 @@ export default function Payments() {
       setPayments(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
     return unsub
-  }, [classId, monthKey])
+  }, [classId, monthKey, isAdminLevel])
 
   useEffect(() => {
-    if (!classId) return
+    if (!classId || (classId === ALL_CLASSES && !isAdminLevel)) return
     const q = classId === ALL_CLASSES
       ? query(collection(db, "exemptions"), where("month", "==", monthKey))
       : query(collection(db, "exemptions"), where("classId", "==", classId), where("month", "==", monthKey))
@@ -123,12 +143,12 @@ export default function Payments() {
       setExemptions(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
     return unsub
-  }, [classId, monthKey])
+  }, [classId, monthKey, isAdminLevel])
 
   const forStudent = (list, studentId) => list.filter((x) => x.studentId === studentId)
 
   const openForm = (student, mode) => {
-    const stat = computeStudentMonth(forStudent(payments, student.id), forStudent(exemptions, student.id), monthlyFee || 0)
+    const stat = statFor(student, forStudent(payments, student.id), forStudent(exemptions, student.id))
     setFormStudent(student)
     setFormMode(mode)
     setFormAmount(String(stat.remaining || ""))
@@ -153,6 +173,7 @@ export default function Payments() {
       year,
       month,
       amount,
+      isDirection: isAdminLevel,
     })
     await addDoc(collection(db, "payments"), {
       studentId: student.id,
@@ -171,12 +192,13 @@ export default function Payments() {
 
   const handleQuickPay = async (s, remaining) => {
     if (quickPayingId) return
-    if (!confirm(`تسجيل دفعة كاملة بقيمة ${remaining} د.ت لـ ${s.name}؟`)) return
+    if (isOffline()) { notify(OFFLINE_WRITE_MESSAGE, "error"); return }
+    if (!(await confirmDialog({ message: `تسجيل دفعة كاملة بقيمة ${remaining} د.ت لـ ${s.name}؟` }))) return
     setQuickPayingId(s.id)
     try {
       await recordPayment(s, remaining, toLocalISODate(new Date()), "")
-    } catch {
-      alert("حدث خطأ أثناء تسجيل الدفعة")
+    } catch (err) {
+      notify(paymentErrorMessage(err), "error")
     }
     setQuickPayingId("")
   }
@@ -184,9 +206,20 @@ export default function Payments() {
   const handleFormSubmit = async (e) => {
     e.preventDefault()
     setFormError("")
+    if (isOffline()) { setFormError(OFFLINE_WRITE_MESSAGE); return }
     const amount = Number(formAmount)
     if (!amount || amount <= 0) {
       setFormError("يرجى إدخال مبلغ صحيح")
+      return
+    }
+    // Trop-perçu bloqué : jamais plus que le reste dû du mois (décision du 5/12/2026).
+    const current = statFor(formStudent, forStudent(payments, formStudent.id), forStudent(exemptions, formStudent.id))
+    if (formMode === "payment" && amount > current.remaining) {
+      setFormError(`المبلغ أكبر من المتبقي لهذا الشهر. المتبقي : ${current.remaining} د.ت`)
+      return
+    }
+    if (formMode === "exemption" && amount > current.payable) {
+      setFormError(`مبلغ الإعفاء أكبر من المبلغ المستحق. الحد الأقصى : ${current.payable} د.ت`)
       return
     }
     setSaving(true)
@@ -212,31 +245,30 @@ export default function Payments() {
         logActivity("تسجيل إعفاء", `${formStudent.name} — ${amount} د.ت`)
       }
       setFormOpen(false)
-    } catch {
-      setFormError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setFormError(paymentErrorMessage(err))
     }
     setSaving(false)
   }
 
   const handleDeleteEntry = async (col, entry) => {
-    if (confirm("هل تريد حذف هذا السجل؟ سيتم إعادة حساب الوضعية المالية.")) {
+    if ((await confirmDialog({ message: "هل تريد حذف هذا السجل؟ سيتم إعادة حساب الوضعية المالية.", danger: true }))) {
       await deleteDoc(doc(db, col, entry.id))
       logActivity(col === "payments" ? "حذف دفعة" : "حذف إعفاء", `${entry.amount} د.ت`)
     }
   }
 
+  // AN-09 : la mention « نسخة مكررة » dépend du nombre d'impressions DE CE
+  // PAIEMENT (payments.printCount), pas du reçu du mois : le 1er tirage d'un
+  // 2e versement n'est plus marqué comme copie. Le total par reçu reste compté.
   const handlePrintReceipt = async (studentName, className, payment) => {
-    let nextCount = (payment.printCount || 0) + 1
+    const nextCount = (payment.printCount || 0) + 1
     try {
-      const paymentMonthKey = payment.month || monthKey
-      const [pYear, pMonth] = paymentMonthKey.split("-")
-      nextCount = await registerReceiptPrint({ studentId: payment.studentId, year: pYear, month: pMonth })
-      // Mirror the authoritative count onto the payment doc too, so other
-      // screens (the receipts register in التقارير) that read printCount
-      // straight off the payment stay in sync.
       await updateDoc(doc(db, "payments", payment.id), { printCount: nextCount })
-    } catch {
-      // Printing still proceeds even if the counter update fails
+      const [pYear, pMonth] = (payment.month || monthKey).split("-")
+      await registerReceiptPrint({ studentId: payment.studentId, year: pYear, month: pMonth })
+    } catch (err) {
+      console.warn("Compteur d'impression non mis à jour", err?.code || err)
     }
     printReceipt({
       studentName,
@@ -256,16 +288,16 @@ export default function Payments() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">اشتراكات التلاميذ</h2>
+      <h2 className="page-title">اشتراكات التلاميذ</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => selectClass(e.target.value)}
           className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
         >
           <option value="">اختر القسم</option>
-          <option value={ALL_CLASSES}>كل الطلاب (كل الأقسام)</option>
+          {isAdminLevel && <option value={ALL_CLASSES}>كل الطلاب (كل الأقسام)</option>}
           {classes.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
@@ -320,7 +352,7 @@ export default function Payments() {
             {filteredStudents.map((s) => {
               const sPayments = forStudent(payments, s.id)
               const sExemptions = forStudent(exemptions, s.id)
-              const stat = computeStudentMonth(sPayments, sExemptions, monthlyFee || 0)
+              const stat = statFor(s, sPayments, sExemptions)
               const expanded = expandedId === s.id
               const sortMul = sortOrder === "desc" ? -1 : 1
               const history = [
@@ -329,7 +361,7 @@ export default function Payments() {
               ].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0) * -sortMul)
 
               return (
-                <div key={s.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+                <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setExpandedId(expanded ? "" : s.id)}
@@ -361,7 +393,7 @@ export default function Payments() {
                         disabled={quickPayingId === s.id}
                         title="دفعة كاملة بضغطة واحدة"
                         className="shrink-0 flex items-center gap-1 bg-emerald-700 text-white rounded-lg px-2.5 py-2 text-xs disabled:opacity-60"
-                      >
+                       aria-label="دفعة كاملة بضغطة واحدة">
                         <Zap size={14} />
                         {quickPayingId === s.id ? "..." : "دفع كامل"}
                       </button>
@@ -385,12 +417,12 @@ export default function Payments() {
                                     onClick={() => handlePrintReceipt(s.name, s.className, h)}
                                     className="text-emerald-700 dark:text-emerald-400"
                                     title="طباعة وصل الدفع"
-                                  >
+                                   aria-label="طباعة وصل الدفع">
                                     <Printer size={14} />
                                   </button>
                                 )}
                                 {isAdminLevel && (
-                                  <button onClick={() => handleDeleteEntry(h.kind === "payment" ? "payments" : "exemptions", h)}>
+                                  <button onClick={() => handleDeleteEntry(h.kind === "payment" ? "payments" : "exemptions", h)} aria-label="حذف">
                                     <Trash2 size={14} className="text-red-500" />
                                   </button>
                                 )}

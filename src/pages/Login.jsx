@@ -2,13 +2,14 @@ import { useState } from "react"
 import { signInWithEmailAndPassword } from "firebase/auth"
 import { Eye, EyeOff } from "lucide-react"
 import { auth, LOGIN_DOMAIN } from "../firebase"
+import { consumeBlockedReason } from "../context/AuthContext"
 import { ASSOCIATION_NAME, BRANCH_LABEL } from "../config"
 
 export default function Login() {
   const [identifier, setIdentifier] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState("")
+  const [error, setError] = useState(() => consumeBlockedReason() || "")
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
@@ -20,7 +21,8 @@ export default function Login() {
       const email = value.includes("@") ? value : `${value}@${LOGIN_DOMAIN}`
       await signInWithEmailAndPassword(auth, email, password)
     } catch (err) {
-      setError("اسم المستخدم أو كلمة المرور غير صحيحة")
+      const network = err?.code === "auth/network-request-failed"
+      setError(network ? "لا يوجد اتصال بالإنترنت. أعد المحاولة بعد الاتصال." : "اسم المستخدم أو كلمة المرور غير صحيحة")
     }
     setLoading(false)
   }

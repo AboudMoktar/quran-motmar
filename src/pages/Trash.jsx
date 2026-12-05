@@ -1,17 +1,45 @@
-import { useEffect, useState } from "react"
-import { collection, onSnapshot, doc, updateDoc, deleteDoc } from "firebase/firestore"
+import { useEffect, useRef, useState } from "react"
+import { collection, onSnapshot, doc, updateDoc, deleteDoc, getDocs, query, where, limit } from "firebase/firestore"
 import { db } from "../firebase"
 import { logActivity } from "../utils/activityLog"
+import { confirmDialog, notify } from "../components/UIProvider"
 
 const TYPE_LABELS = { students: "طالب", classes: "قسم", users: "عضو فريق" }
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+export const RETENTION_DAYS = 7
+const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000
 
 function formatDate(ts) {
   return new Date(ts).toLocaleString("ar-TN", { dateStyle: "medium", timeStyle: "short" })
 }
 
+async function hasAny(colName, field, value) {
+  const snap = await getDocs(query(collection(db, colName), where(field, "==", value), limit(1)))
+  return !snap.empty
+}
+
+// Raisons qui empêchent une suppression définitive (historique à préserver).
+// Renvoie une liste de phrases ; vide = suppression sans risque.
+export async function blockersFor(item) {
+  const reasons = []
+  if (item.col === "students") {
+    if (await hasAny("payments", "studentId", item.id)) reasons.push("له دفعات مسجّلة")
+    if (await hasAny("exemptions", "studentId", item.id)) reasons.push("له إعفاءات مسجّلة")
+    if (await hasAny("receipts", "studentId", item.id)) reasons.push("له وصولات مرقّمة")
+  } else if (item.col === "classes") {
+    if (await hasAny("students", "classId", item.id)) reasons.push("ما زال طلاب مرتبطين به")
+    if (await hasAny("payments", "classId", item.id)) reasons.push("مرتبط بدفعات مسجّلة")
+  } else if (item.col === "users") {
+    const snap = await getDocs(query(collection(db, "classes"), where("teacherId", "==", item.id)))
+    if (snap.docs.some((d) => !d.data().deletedAt)) reasons.push("ما زال مسؤولاً عن أقسام")
+  }
+  return reasons
+}
+
 export default function Trash() {
   const [items, setItems] = useState([])
+  const [blocked, setBlocked] = useState({}) // id -> raisons
+  const [notice, setNotice] = useState("")
+  const purgedOnce = useRef(false)
 
   useEffect(() => {
     const unsubs = ["students", "classes", "users"].map((col) =>
@@ -28,13 +56,50 @@ export default function Trash() {
     return () => unsubs.forEach((u) => u())
   }, [])
 
+  // Purge réelle après 7 jours (décision du 5/12/2026), à l'ouverture de la
+  // corbeille par la direction — l'offre Spark n'a pas de tâche serveur planifiée.
+  // Un élément lié à un historique financier n'est jamais purgé : il reste
+  // archivé dans la corbeille, restaurable.
+  useEffect(() => {
+    if (purgedOnce.current || items.length === 0) return
+    purgedOnce.current = true
+    const run = async () => {
+      const expired = items.filter((i) => i.deletedAt && Date.now() - i.deletedAt > RETENTION_MS)
+      let purged = 0
+      const kept = {}
+      for (const item of expired) {
+        try {
+          const reasons = await blockersFor(item)
+          if (reasons.length > 0) {
+            kept[item.id] = reasons
+            continue
+          }
+          await deleteDoc(doc(db, item.col, item.id))
+          logActivity("حذف نهائي تلقائي (بعد 7 أيام)", `${TYPE_LABELS[item.col]} : ${item.name || item.username || item.id}`)
+          purged++
+        } catch (err) {
+          console.error("Purge impossible", item.col, item.id, err)
+        }
+      }
+      setBlocked((prev) => ({ ...prev, ...kept }))
+      if (purged > 0) setNotice(`تم الحذف النهائي لـ ${purged} عنصر مرّ على حذفه أكثر من ${RETENTION_DAYS} أيام.`)
+    }
+    run()
+  }, [items])
+
   const handleRestore = async (item) => {
     await updateDoc(doc(db, item.col, item.id), { deletedAt: null })
     logActivity("استعادة من المحذوفات", item.name || item.username || item.id)
   }
 
   const handlePermanentDelete = async (item) => {
-    if (confirm("هذا الإجراء نهائي ولا يمكن التراجع عنه. هل تريد المتابعة؟")) {
+    const reasons = await blockersFor(item)
+    if (reasons.length > 0) {
+      setBlocked((prev) => ({ ...prev, [item.id]: reasons }))
+      notify(`لا يمكن الحذف النهائي : ${reasons.join("، ")}. يبقى العنصر مؤرشفًا في المحذوفات حفاظًا على السجلات.`, "error")
+      return
+    }
+    if ((await confirmDialog({ message: "هذا الإجراء نهائي ولا يمكن التراجع عنه. هل تريد المتابعة؟", danger: true }))) {
       await deleteDoc(doc(db, item.col, item.id))
       logActivity("حذف نهائي", item.name || item.username || item.id)
     }
@@ -44,46 +109,37 @@ export default function Trash() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">المحذوفات</h2>
+      <h2 className="text-lg font-bold mb-2 text-gray-900 dark:text-white">المحذوفات</h2>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-        العناصر المحذوفة تُحفظ هنا مؤقتًا ويمكن استعادتها في أي وقت.
+        تُحذف العناصر نهائيًا بعد {RETENTION_DAYS} أيام، ما عدا الطلاب والأقسام المرتبطة بسجل مالي : تبقى مؤرشفة هنا ويمكن استعادتها.
       </p>
+      {notice && <p className="text-xs text-emerald-700 dark:text-emerald-400 mb-3" role="status">{notice}</p>}
+      {sorted.length === 0 && <p className="text-center text-gray-500 dark:text-gray-400 py-8">المحذوفات فارغة</p>}
       <div className="space-y-2">
         {sorted.map((item) => {
-          const daysLeft = item.deletedAt
-            ? Math.max(0, Math.ceil((item.deletedAt + SEVEN_DAYS_MS - Date.now()) / (24 * 60 * 60 * 1000)))
-            : 0
+          const daysLeft = Math.max(0, Math.ceil((item.deletedAt + RETENTION_MS - Date.now()) / (24 * 60 * 60 * 1000)))
+          const reasons = blocked[item.id]
           return (
-            <div key={`${item.col}_${item.id}`} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{item.name || item.username}</p>
+            <div key={`${item.col}-${item.id}`} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{item.name || item.username || item.id}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     {TYPE_LABELS[item.col]} — حُذف في {formatDate(item.deletedAt)}
                   </p>
                 </div>
-                <span className="text-xs text-amber-600 dark:text-amber-400">{daysLeft} يوم متبقي</span>
+                <span className="text-xs text-amber-600 dark:text-amber-400 shrink-0">
+                  {reasons ? "مؤرشف" : `${daysLeft} يوم متبقي`}
+                </span>
               </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => handleRestore(item)}
-                  className="flex-1 bg-emerald-700 text-white rounded-lg py-1.5 text-xs"
-                >
-                  استعادة
-                </button>
-                <button
-                  onClick={() => handlePermanentDelete(item)}
-                  className="flex-1 bg-red-600 text-white rounded-lg py-1.5 text-xs"
-                >
-                  حذف نهائي
-                </button>
+              {reasons && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">محفوظ لأنه {reasons.join("، ")}.</p>}
+              <div className="flex gap-2 mt-2">
+                <button onClick={() => handleRestore(item)} className="flex-1 bg-emerald-700 text-white rounded-lg py-1.5 text-xs">استعادة</button>
+                <button onClick={() => handlePermanentDelete(item)} className="flex-1 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 rounded-lg py-1.5 text-xs">حذف نهائي</button>
               </div>
             </div>
           )
         })}
-        {sorted.length === 0 && (
-          <p className="text-gray-400 dark:text-gray-500 text-sm text-center py-6">المحذوفات فارغة</p>
-        )}
       </div>
     </div>
   )

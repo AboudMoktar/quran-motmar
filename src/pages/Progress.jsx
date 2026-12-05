@@ -1,21 +1,14 @@
 import { useEffect, useState } from "react"
 import { collection, onSnapshot, query, where, doc, setDoc, getDocs } from "firebase/firestore"
 import { db } from "../firebase"
+import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS, TAJWID_OPTIONS, HIFZ_OPTIONS, surahName, progressPercent } from "../utils/quran"
-
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1).
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
+import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
 
 export default function Progress() {
-  const { user, role } = useAuth()
+  const { user, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [students, setStudents] = useState([])
@@ -29,14 +22,17 @@ export default function Progress() {
   const [openDates, setOpenDates] = useState({})
 
   useEffect(() => {
-    const q = role === "teacher"
-      ? query(collection(db, "classes"), where("teacherId", "==", user.uid))
-      : collection(db, "classes")
+    const q = classesQueryFor({ isAdminLevel, uid: user?.uid })
     const unsub = onSnapshot(q, (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [role, user])
+  }, [isAdminLevel, user])
+
+  // Une seule classe (cas fréquent d'un enseignant) : sélection automatique.
+  useEffect(() => {
+    if (!classId && classes.length === 1) setClassId(classes[0].id)
+  }, [classes, classId])
 
   useEffect(() => {
     if (!classId) {
@@ -83,6 +79,7 @@ export default function Progress() {
   }
 
   const handleSave = async () => {
+    if (isOffline()) { setMessage(OFFLINE_WRITE_MESSAGE); return }
     setSaving(true)
     setMessage("")
     try {
@@ -92,8 +89,8 @@ export default function Progress() {
         records,
       })
       setMessage("تم حفظ التقدم بنجاح")
-    } catch {
-      setMessage("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setMessage(reportError("Progress", err, "حدث خطأ أثناء الحفظ"))
     }
     setSaving(false)
     setTimeout(() => setMessage(""), 3000)
@@ -124,9 +121,9 @@ export default function Progress() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">التقدم القرآني</h2>
+      <h2 className="page-title">التقدم القرآني</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => { setClassId(e.target.value); setHistoryStudentId("") }}
@@ -153,7 +150,7 @@ export default function Progress() {
       )}
 
       {classId && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">تسجيل التقدم — {date}</p>
           <div className="space-y-4">
             {students.map((s) => {
@@ -230,7 +227,7 @@ export default function Progress() {
       )}
 
       {classId && students.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل تقدم طالب</p>
           <select
             value={historyStudentId}
@@ -270,7 +267,7 @@ export default function Progress() {
       )}
 
       {classId && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل القسم الكامل</p>
           <div className="space-y-2">
             {classHistory.map((entry) => {

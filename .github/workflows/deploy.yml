@@ -1,12 +1,22 @@
 name: Deploy to Firebase Hosting
 
+# Déploiement à chaque push sur main, UNIQUEMENT si toutes les vérifications passent.
 on:
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   build_and_deploy:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,10 +24,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
-      - run: npm install
+      - run: npm ci
       - run: npm run build
 
+      # Hébergement seulement : les règles Firestore se publient à part, après validation.
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'

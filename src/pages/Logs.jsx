@@ -33,10 +33,10 @@ export default function Logs() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">سجل النشاط</h2>
+      <h2 className="page-title">سجل النشاط</h2>
       <div className="space-y-2">
         {logs.map((log, i) => (
-          <div key={i} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+          <div key={i} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{log.action}</p>
             {log.details && <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5">{log.details}</p>}
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">

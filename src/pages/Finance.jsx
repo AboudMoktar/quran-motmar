@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react"
 import { collection, getDocs, query, where } from "firebase/firestore"
 import { db } from "../firebase"
-import { getMonthlyFee } from "./Settings"
-import { MONTHS, monthLabel, monthsInRange, lastDayOfMonth, computeStudentMonth, STATUS_LABELS } from "../utils/finance"
+import { monthLabel, monthsInRange, lastDayOfMonth, computeStudentMonth, STATUS_LABELS, getFeeSettings, feeForMonth, isBilled, recoveryRate } from "../utils/finance"
 import { exportExcelMultiSheet } from "../utils/exportExcel"
 import { printMultiSection } from "../utils/printReport"
 import { Search } from "lucide-react"
+import { reportError } from "../utils/errors"
+
+function rateLabel(collected, payable) {
+  const r = recoveryRate(collected, payable)
+  return r === null ? "-" : `${r}%`
+}
 
 export default function Finance() {
   const [classes, setClasses] = useState([])
@@ -35,12 +40,12 @@ export default function Finance() {
     setError("")
     setSelectedStudentId("")
     try {
-      const [studentsSnap, classesSnap, paymentsSnap, exemptionsSnap, fee] = await Promise.all([
+      const [studentsSnap, classesSnap, paymentsSnap, exemptionsSnap, feeSettings] = await Promise.all([
         getDocs(collection(db, "students")),
         getDocs(collection(db, "classes")),
         getDocs(query(collection(db, "payments"), where("month", ">=", finStart), where("month", "<=", finEnd))),
         getDocs(query(collection(db, "exemptions"), where("month", ">=", finStart), where("month", "<=", finEnd))),
-        getMonthlyFee(),
+        getFeeSettings(),
       ])
 
       const allStudents = studentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -53,9 +58,11 @@ export default function Finance() {
       const allExemptions = exemptionsSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
 
       const months = monthsInRange(finStart, finEnd)
-      const activeStudents = allStudents.filter((s) => !s.deletedAt && s.active !== false)
+      // Élèves non supprimés : un élève désactivé ou en attente n'est pas facturé,
+      // mais ses paiements passés restent comptés (l'historique ne change pas).
+      const activeStudents = allStudents.filter((s) => !s.deletedAt)
 
-      let totalDue = 0, totalPaid = 0, totalExempted = 0, totalRemaining = 0
+      let totalDue = 0, totalPaid = 0, totalExempted = 0, totalRemaining = 0, totalPayable = 0, totalCollected = 0, totalOverpaid = 0
       const byMonth = {}
       const byClass = {}
       const statusCounts = { paid: 0, partial: 0, unpaid: 0, exempt: 0 }
@@ -67,12 +74,21 @@ export default function Finance() {
           (!s.enrollDate || s.enrollDate <= cutoff) &&
           (classFilter === "all" || s.classId === classFilter)
         )
-        byMonth[mk] = { students: concerned.length, due: 0, paid: 0, exempted: 0, remaining: 0 }
+        const fee = feeForMonth(feeSettings, mk)
+        byMonth[mk] = { students: 0, due: 0, paid: 0, exempted: 0, remaining: 0, payable: 0, collected: 0 }
 
         concerned.forEach((s) => {
           const sPayments = allPayments.filter((p) => p.studentId === s.id && p.month === mk)
           const sExemptions = allExemptions.filter((ex) => ex.studentId === s.id && ex.month === mk)
-          const stat = computeStudentMonth(sPayments, sExemptions, fee)
+          const billed = isBilled(s)
+          if (!billed && sPayments.length === 0 && sExemptions.length === 0) return
+          const stat = computeStudentMonth(sPayments, sExemptions, fee, { notBilled: !billed })
+          byMonth[mk].students += 1
+          byMonth[mk].payable += stat.payable
+          byMonth[mk].collected += stat.collected
+          totalPayable += stat.payable
+          totalCollected += stat.collected
+          totalOverpaid += stat.overpaid
 
           totalDue += stat.due
           totalPaid += stat.paid
@@ -85,14 +101,16 @@ export default function Finance() {
           byMonth[mk].remaining += stat.remaining
 
           const className = classMap[s.classId] || "غير محدد"
-          if (!byClass[className]) byClass[className] = { students: new Set(), due: 0, paid: 0, exempted: 0, remaining: 0 }
+          if (!byClass[className]) byClass[className] = { students: new Set(), due: 0, paid: 0, exempted: 0, remaining: 0, payable: 0, collected: 0 }
+          byClass[className].payable += stat.payable
+          byClass[className].collected += stat.collected
           byClass[className].students.add(s.id)
           byClass[className].due += stat.due
           byClass[className].paid += stat.paid
           byClass[className].exempted += stat.exempted
           byClass[className].remaining += stat.remaining
 
-          statusCounts[stat.status]++
+          if (stat.status in statusCounts) statusCounts[stat.status]++
 
           if (stat.remaining > 0) {
             unpaidRows.push({
@@ -134,7 +152,7 @@ export default function Finance() {
         "المدفوع": byMonth[mk].paid,
         "المعفى": byMonth[mk].exempted,
         "المتبقي": byMonth[mk].remaining,
-        "نسبة الاستخلاص": byMonth[mk].due > 0 ? `${Math.round((byMonth[mk].paid / byMonth[mk].due) * 100)}%` : "-",
+        "نسبة الاستخلاص": rateLabel(byMonth[mk].collected, byMonth[mk].payable),
       }))
 
       const classRows = Object.entries(byClass).map(([name, v]) => ({
@@ -144,19 +162,21 @@ export default function Finance() {
         "المدفوع": v.paid,
         "المعفى": v.exempted,
         "المتبقي": v.remaining,
-        "نسبة الاستخلاص": v.due > 0 ? `${Math.round((v.paid / v.due) * 100)}%` : "-",
+        "نسبة الاستخلاص": rateLabel(v.collected, v.payable),
       }))
 
       setSummary({
         totalDue, totalPaid, totalExempted, totalRemaining,
-        rate: totalDue > 0 ? Math.round((totalPaid / totalDue) * 100) : 0,
+        // Taux = encaissé (hors trop-perçu) / net à payer (AN-12).
+        rate: recoveryRate(totalCollected, totalPayable) ?? 0,
+        totalPayable, totalCollected, totalOverpaid,
         statusCounts, months, byMonth, byClass, monthRows, classRows,
         unpaidRows, paymentRows, exemptionRows,
         studentsList: activeStudents,
-        fee,
+        feeSettings,
       })
-    } catch {
-      setError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setError(reportError("Finance", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setLoading(false)
   }
@@ -244,7 +264,7 @@ export default function Finance() {
         const stat = computeStudentMonth(
           payments.filter((p) => p.month === mk),
           exemptions.filter((e) => e.month === mk),
-          summary.fee
+          feeForMonth(summary.feeSettings, mk)
         )
         return { month: mk, ...stat }
       })
@@ -263,9 +283,9 @@ export default function Finance() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الوضعية المالية</h2>
+      <h2 className="page-title">الوضعية المالية</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3">
         <div className="flex gap-2">
           <div className="flex-1">
             <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">من شهر</label>
@@ -309,30 +329,30 @@ export default function Finance() {
       {summary && (
         <>
           <div className="grid grid-cols-2 gap-2 mb-4">
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{summary.totalDue} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">المبلغ المستحق</p>
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">{summary.totalPaid} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">المبلغ المدفوع</p>
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-red-600 dark:text-red-400">{summary.totalRemaining} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">المبلغ المتبقي</p>
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-blue-700 dark:text-blue-400">{summary.totalExempted} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">الإعفاءات</p>
             </div>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 text-center">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 text-center">
             <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{summary.rate}%</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">نسبة الاستخلاص</p>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
             <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">وضعية الطلاب</p>
             <div className="grid grid-cols-4 gap-2 text-center">
               <div>
@@ -355,7 +375,7 @@ export default function Finance() {
           </div>
 
           {summary.months.length > 1 && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
               <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">حسب الشهر</p>
               <div className="space-y-1">
                 {summary.monthRows.map((r) => (
@@ -369,7 +389,7 @@ export default function Finance() {
           )}
 
           {classFilter === "all" && summary.classRows.length > 0 && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
               <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">حسب القسم</p>
               <div className="space-y-1">
                 {summary.classRows.map((r) => (
@@ -382,7 +402,7 @@ export default function Finance() {
             </div>
           )}
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
             <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">
               المتأخرات ({summary.unpaidRows.length})
             </p>
@@ -411,7 +431,7 @@ export default function Finance() {
             </button>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
             <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">البحث عن طالب</p>
             <div className="relative mb-3">
               <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -463,7 +483,7 @@ export default function Finance() {
             )}
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-2">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-2">
             <p className="font-medium text-sm mb-1 text-gray-900 dark:text-gray-100">التصدير</p>
             <button onClick={handleExportExcel} className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm">
               تصدير Excel (كل التقارير)

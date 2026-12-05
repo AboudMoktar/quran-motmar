@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, query, where } from "firebase/firestore"
+import { onSnapshot } from "firebase/firestore"
 import { Link } from "react-router-dom"
 import { Pencil, Trash2, ChevronDown, ChevronUp, X, LayoutDashboard } from "lucide-react"
-import { db } from "../firebase"
+import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS, surahName } from "../utils/quran"
 import {
@@ -14,15 +14,9 @@ import {
 import { logActivity } from "../utils/activityLog"
 import FAB from "../components/FAB"
 import BottomSheet from "../components/BottomSheet"
-
-// نفس الدالة المستعملة في بقية التطبيق لتجنّب مشكلة توقيت UTC عند بناء
-// تاريخ اليوم محليًا.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
+import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
+import { confirmDialog } from "../components/UIProvider"
 
 const DAYS_LABELS = {
   sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
@@ -52,7 +46,7 @@ function lessonsSummary(lessons) {
 const emptyLessonRow = () => ({ id: newLessonId(), surah: "", fromAyah: "", toAyah: "" })
 
 export default function ClassNotebook() {
-  const { user, name, role } = useAuth()
+  const { user, name, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [sessions, setSessions] = useState([])
@@ -68,14 +62,17 @@ export default function ClassNotebook() {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    const q = role === "teacher"
-      ? query(collection(db, "classes"), where("teacherId", "==", user.uid))
-      : collection(db, "classes")
+    const q = classesQueryFor({ isAdminLevel, uid: user?.uid })
     const unsub = onSnapshot(q, (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [role, user])
+  }, [isAdminLevel, user])
+
+  // Une seule classe (cas fréquent d'un enseignant) : sélection automatique.
+  useEffect(() => {
+    if (!classId && classes.length === 1) setClassId(classes[0].id)
+  }, [classes, classId])
 
   const selectedClass = classes.find((c) => c.id === classId)
 
@@ -129,6 +126,7 @@ export default function ClassNotebook() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
+    if (isOffline()) { setError(OFFLINE_WRITE_MESSAGE); return }
 
     if (!date) {
       setError("يرجى اختيار التاريخ")
@@ -189,14 +187,14 @@ export default function ClassNotebook() {
       logActivity(editingDate ? "تعديل حصة في كراس القسم" : "إضافة حصة في كراس القسم", `${selectedClass?.name || ""} — ${date}`)
       setSheetOpen(false)
       await loadSessions(classId)
-    } catch {
-      setError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setError(reportError("ClassNotebook", err, "حدث خطأ أثناء الحفظ"))
     }
     setSaving(false)
   }
 
   const handleDelete = async (session) => {
-    if (confirm("هل تريد حذف هذه الحصة نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.")) {
+    if ((await confirmDialog({ message: "هل تريد حذف هذه الحصة نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.", danger: true }))) {
       await deleteSession(session.classId, session.date)
       logActivity("حذف حصة من كراس القسم", `${session.className || ""} — ${session.date}`)
       await loadSessions(classId)
@@ -220,7 +218,7 @@ export default function ClassNotebook() {
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
         <select
           value={classId}
           onChange={(e) => setClassId(e.target.value)}
@@ -245,7 +243,7 @@ export default function ClassNotebook() {
           )}
 
           {!loadingSessions && sessions.map((session) => (
-            <div key={session.date} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+            <div key={session.date} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
               <button
                 onClick={() => toggleDate(session.date)}
                 className="w-full flex items-center justify-between"
@@ -347,7 +345,7 @@ export default function ClassNotebook() {
                       {idx === 0 ? "الدرس الأول" : `الدرس ${idx + 1}`}
                     </p>
                     {lessons.length > 1 && (
-                      <button type="button" onClick={() => removeLessonRow(lesson.id)} className="text-gray-400">
+                      <button type="button" onClick={() => removeLessonRow(lesson.id)} className="text-gray-400" aria-label="إغلاق">
                         <X size={16} />
                       </button>
                     )}

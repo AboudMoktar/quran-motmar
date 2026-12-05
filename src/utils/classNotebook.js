@@ -27,18 +27,6 @@ export function newLessonId() {
   return Math.random().toString(36).slice(2, 10)
 }
 
-// نص جاهز للعرض لدرس واحد، مثل: "سورة النبأ — من الآية 1 إلى الآية 10".
-export function formatLesson(lesson) {
-  if (!lesson || !lesson.surah) return ""
-  return `سورة ${surahName(lesson.surah)} — من الآية ${lesson.fromAyah} إلى الآية ${lesson.toAyah}`
-}
-
-// يُرجع حصة واحدة (أو null إن لم تُسجَّل حصة بعد لهذا القسم في هذا التاريخ).
-export async function getSession(classId, date) {
-  const snap = await getDoc(doc(db, COLLECTION, sessionId(classId, date)))
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null
-}
-
 // ينشئ الحصة أو يستبدلها بالكامل لقسم + تاريخ معيّنين. "lessons" يجب أن
 // تكون القائمة الكاملة لهذه الحصة (لا سورة واحدة تُضاف)، فالواجهة تبني
 // القائمة كاملة محليًا (بنفس الطريقة التي يبني بها Progress.jsx/Attendance.jsx

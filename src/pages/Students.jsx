@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
+import { Link } from "react-router-dom"
 import { collection, onSnapshot, addDoc, updateDoc, doc, query, where } from "firebase/firestore"
-import * as XLSX from "xlsx"
+import { subscribeWhereIn, classesQueryFor } from "../utils/scope"
 import { Search, Pencil, Phone, Upload, Download, X } from "lucide-react"
 import { db } from "../firebase"
 import FAB from "../components/FAB"
@@ -9,30 +10,11 @@ import FloatingInput from "../components/FloatingInput"
 import FloatingSelect from "../components/FloatingSelect"
 import { logActivity } from "../utils/activityLog"
 import { useAuth } from "../context/AuthContext"
-import { getCapacity } from "./Classes"
+import { getCapacity, calculateAge } from "../utils/students"
+import { toLocalISODate } from "../utils/dates"
+import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
+import { confirmDialog, notify } from "../components/UIProvider"
 
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1). Only for
-// "now" lookups below — NOT for toDateString()'s Date-object branch,
-// where the xlsx library already builds its dates in UTC, so
-// toISOString() there is the correct read, not a bug.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
-
-export function calculateAge(birthDate) {
-  if (!birthDate) return null
-  const today = new Date()
-  const birth = new Date(birthDate)
-  let age = today.getFullYear() - birth.getFullYear()
-  const m = today.getMonth() - birth.getMonth()
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--
-  return age
-}
 
 const emptyForm = {
   fullName: "",
@@ -105,7 +87,7 @@ function toActiveBool(value) {
 }
 
 export default function Students() {
-  const { isAdminLevel } = useAuth()
+  const { isAdminLevel, user } = useAuth()
   const [students, setStudents] = useState([])
   const [classes, setClasses] = useState([])
   const [todayStatus, setTodayStatus] = useState({})
@@ -122,35 +104,48 @@ export default function Students() {
   const [importResult, setImportResult] = useState(null)
   const fileInputRef = useRef(null)
 
+  // Classes visibles : toutes pour la direction, les siennes pour l'enseignant.
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "students"), (snap) => {
-      setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
-    })
-    return unsub
-  }, [])
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, "classes"), (snap) => {
+    const unsub = onSnapshot(classesQueryFor({ isAdminLevel, uid: user?.uid }), (snap) => {
       setClasses(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
     })
     return unsub
-  }, [])
+  }, [isAdminLevel, user])
+
+  const classIdsKey = classes.map((c) => c.id).sort().join(",")
+
+  // Élèves : la direction lit tout ; l'enseignant uniquement ses classes
+  // (les règles Firestore refusent toute autre lecture).
+  useEffect(() => {
+    if (isAdminLevel) {
+      const unsub = onSnapshot(collection(db, "students"), (snap) => {
+        setStudents(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
+      })
+      return unsub
+    }
+    const ids = classIdsKey ? classIdsKey.split(",") : []
+    return subscribeWhereIn("students", "classId", ids, [], (list) => setStudents(list.filter((s) => !s.deletedAt)))
+  }, [isAdminLevel, classIdsKey])
 
   useEffect(() => {
     const today = toLocalISODate(new Date())
-    const q = query(collection(db, "attendance"), where("date", "==", today))
-    const unsub = onSnapshot(q, (snap) => {
+    const toMap = (docs) => {
       const map = {}
-      snap.docs.forEach((d) => {
-        const records = d.data().records || {}
+      docs.forEach((d) => {
+        const records = d.records || {}
         Object.keys(records).forEach((studentId) => {
           map[studentId] = records[studentId]
         })
       })
       setTodayStatus(map)
-    })
-    return unsub
-  }, [])
+    }
+    if (isAdminLevel) {
+      const q = query(collection(db, "attendance"), where("date", "==", today))
+      return onSnapshot(q, (snap) => toMap(snap.docs.map((d) => d.data())))
+    }
+    const ids = classIdsKey ? classIdsKey.split(",") : []
+    return subscribeWhereIn("attendance", "classId", ids, [where("date", "==", today)], toMap)
+  }, [isAdminLevel, classIdsKey])
 
   const openAdd = () => {
     setEditingId(null)
@@ -178,6 +173,7 @@ export default function Students() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
+    if (isOffline()) { setError(OFFLINE_WRITE_MESSAGE); return }
     if (!form.fullName.trim() || !form.birthDate || !form.classId) {
       setError("يرجى إدخال اسم الطالب وتاريخ الولادة واختيار القسم")
       return
@@ -190,6 +186,10 @@ export default function Students() {
     ).length
     const classCapacity = getCapacity(cls)
     const willWaitlist = currentSeats >= classCapacity
+    const duplicate = students.find(
+      (s) => s.id !== editingId && s.classId === form.classId && (s.name || "").trim().toLowerCase() === fullName.toLowerCase()
+    )
+    if (duplicate && !(await confirmDialog({ message: `يوجد طالب بنفس الاسم "${fullName}" في هذا القسم. هل تريد المتابعة رغم ذلك؟` }))) return
     const data = {
       firstName,
       lastName,
@@ -214,10 +214,10 @@ export default function Students() {
       }
       setSheetOpen(false)
       if (willWaitlist) {
-        setTimeout(() => alert(`القسم "${cls?.name || ""}" ممتلئ (${classCapacity} طالب) — تمت إضافة الطالب إلى قائمة الانتظار`), 100)
+        notify(`القسم "${cls?.name || ""}" ممتلئ (${classCapacity} طالب) — تمت إضافة الطالب إلى قائمة الانتظار`, "warning")
       }
-    } catch {
-      setError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setError(reportError("Students", err, "حدث خطأ أثناء الحفظ"))
     }
   }
 
@@ -227,7 +227,7 @@ export default function Students() {
     ).length
     const promoteCapacity = getCapacity(classes.find((c) => c.id === s.classId))
     if (currentSeats >= promoteCapacity) {
-      alert(`القسم ممتلئ (${promoteCapacity} طالب) — لا يمكن الترقية الآن`)
+      notify(`القسم ممتلئ (${promoteCapacity} طالب) — لا يمكن الترقية الآن`, "error")
       return
     }
     await updateDoc(doc(db, "students", s.id), { waitlisted: false })
@@ -235,7 +235,7 @@ export default function Students() {
   }
 
   const handleDelete = async (s) => {
-    if (confirm("هل تريد نقل هذا الطالب إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.")) {
+    if ((await confirmDialog({ message: "هل تريد نقل هذا الطالب إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.", danger: true }))) {
       await updateDoc(doc(db, "students", s.id), { deletedAt: Date.now() })
       logActivity("نقل طالب إلى المحذوفات", s.name)
     }
@@ -250,7 +250,8 @@ export default function Students() {
     setImportOpen(true)
   }
 
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
+    const XLSX = await import("xlsx")
     const ws = XLSX.utils.json_to_sheet([
       {
         "الإسم و اللقب": "محمد بن علي",
@@ -273,8 +274,9 @@ export default function Students() {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
+        const XLSX = await import("xlsx")
         const data = new Uint8Array(evt.target.result)
         const wb = XLSX.read(data, { type: "array", cellDates: true })
         const sheet = wb.Sheets[wb.SheetNames[0]]
@@ -289,6 +291,12 @@ export default function Students() {
         const parsed = []
         const errors = []
         const seenInFile = new Set()
+        // AN-14 : places déjà occupées par classe ; au-delà de la capacité,
+        // l'élève importé passe en liste d'attente, comme à la saisie manuelle.
+        const seats = {}
+        students.forEach((s) => {
+          if (!s.waitlisted) seats[s.classId] = (seats[s.classId] || 0) + 1
+        })
 
         rawRows.forEach((row, idx) => {
           const rowNum = idx + 2 // +1 for header row, +1 for 1-based
@@ -327,7 +335,9 @@ export default function Students() {
             return
           }
           seenInFile.add(key)
-
+          const capacity = getCapacity(cls)
+          const waitlisted = (seats[cls.id] || 0) >= capacity
+          if (!waitlisted) seats[cls.id] = (seats[cls.id] || 0) + 1
           const { firstName, lastName } = splitFullName(fullName)
           parsed.push({
             firstName,
@@ -341,12 +351,13 @@ export default function Students() {
             className: cls.name,
             enrollDate,
             active,
+            waitlisted,
           })
         })
-
         setImportRows(parsed)
         setImportErrors(errors)
-      } catch {
+      } catch (err) {
+        console.error("[Students]", err)
         setImportErrors(["تعذّر قراءة الملف. تأكد من أنه بصيغة Excel صحيحة (.xlsx)."])
         setImportRows([])
       }
@@ -364,7 +375,8 @@ export default function Students() {
       try {
         await addDoc(collection(db, "students"), { ...data, deletedAt: null })
         success++
-      } catch {
+      } catch (err) {
+        console.error("[Students]", err)
         failed++
       }
     }
@@ -437,18 +449,18 @@ export default function Students() {
         {filteredStudents.map((s) => {
           const age = calculateAge(s.birthDate)
           return (
-            <div key={s.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+            <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
               <div className="flex items-start gap-3 mb-2">
                 <div className="w-10 h-10 rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm shrink-0">
                   {(s.firstName || s.name || "?").charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                    <Link to={`/students/${s.id}`} className="font-medium text-sm text-gray-900 dark:text-gray-100 hover:text-emerald-700 dark:hover:text-emerald-400 underline-offset-4 hover:underline">
                       {s.name} {age !== null && `(${age} سنة)`}
-                    </p>
+                    </Link>
                     <div className="flex items-center gap-3 shrink-0">
-                      <button onClick={() => openEdit(s)} className="text-emerald-700 dark:text-emerald-400">
+                      <button onClick={() => openEdit(s)} className="text-emerald-700 dark:text-emerald-400" aria-label="تعديل">
                         <Pencil size={16} />
                       </button>
                       {isAdminLevel && (
@@ -644,7 +656,7 @@ export default function Students() {
                   {importRows.map((r, i) => (
                     <div key={i} className="text-xs text-gray-600 dark:text-gray-300 flex justify-between border-b border-gray-100 dark:border-gray-700 py-1 last:border-0">
                       <span>{r.name}</span>
-                      <span className="text-gray-400 dark:text-gray-500">{r.className}</span>
+                      <span className="text-gray-400 dark:text-gray-500">{r.className}{r.waitlisted ? " — قائمة الانتظار" : ""}</span>
                     </div>
                   ))}
                 </div>

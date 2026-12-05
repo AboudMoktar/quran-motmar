@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react"
-import { collection, getDocs, query, where, doc, updateDoc, deleteDoc } from "firebase/firestore"
+import { collection, getDocs, query, where, doc, updateDoc } from "firebase/firestore"
 import { db } from "../firebase"
 import { exportExcel, exportExcelMultiSheet } from "../utils/exportExcel"
 import { printReport, printMultiSection, printReceipt, printReceiptsGrid } from "../utils/printReport"
 import { surahName, progressPercent } from "../utils/quran"
 import { scheduleLabel } from "./Classes"
-import { calculateAge } from "./Students"
+import { calculateAge } from "../utils/students"
 import { monthLabel } from "../utils/finance"
 import { registerReceiptPrint } from "../utils/receiptCounter"
+import { toLocalISODate } from "../utils/dates"
+import { reportError } from "../utils/errors"
 
 // Pulls the leading integer out of a receipt number like "0007/26" so the
 // registry can be sorted by its REAL numeric value (1, 2, 3, ..., 10, 11)
@@ -17,19 +19,6 @@ function receiptSeq(receiptNo) {
   return match ? Number(match[1]) : 0
 }
 
-const DAYS_LABELS = {
-  sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
-  thu: "الخميس", fri: "الجمعة", sat: "السبت"
-}
-
-// Local (not UTC) YYYY-MM-DD — toISOString() would roll the date back by a
-// day for any positive UTC offset (e.g. Tunisia) when called near midnight.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
 
 function firstDayOfMonth() {
   const d = new Date()
@@ -64,8 +53,6 @@ export default function Reports() {
   const [cardPrintError, setCardPrintError] = useState("")
   const [cardPrintData, setCardPrintData] = useState(null)
 
-  const [wipeLoading, setWipeLoading] = useState(false)
-  const [wipeResult, setWipeResult] = useState("")
 
   useEffect(() => {
     getDocs(collection(db, "classes")).then((snap) =>
@@ -202,8 +189,8 @@ export default function Reports() {
           `الفترة: من ${startDate} إلى ${endDate}`,
         ])
       }
-    } catch {
-      setError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setLoading(false)
   }
@@ -226,8 +213,8 @@ export default function Reports() {
           rows,
         })
       }
-    } catch {
-      setError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setLoading(false)
   }
@@ -283,8 +270,8 @@ export default function Reports() {
           `الفترة: من ${progStart} إلى ${progEnd}`,
         ])
       }
-    } catch {
-      setProgError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setProgError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setProgLoading(false)
   }
@@ -307,8 +294,8 @@ export default function Reports() {
           rows,
         })
       }
-    } catch {
-      setProgError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setProgError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setProgLoading(false)
   }
@@ -341,10 +328,10 @@ export default function Reports() {
     setReceiptsLoading(true)
     setReceiptsError("")
     try {
-      const snap = await getDocs(collection(db, "payments"))
+      // Filtre par date côté serveur : seuls les paiements de la période sont lus.
+      const snap = await getDocs(query(collection(db, "payments"), where("paidDate", ">=", receiptsFrom), where("paidDate", "<=", receiptsTo)))
       const list = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => p.paidDate >= receiptsFrom && p.paidDate <= receiptsTo)
         .filter((p) => receiptsClassId === "all" || p.classId === receiptsClassId)
         // Sorted by the receipt's REAL numeric sequence (1, 2, 3, ... 10, 11),
         // never by date or by string comparison — the order a receipt was
@@ -353,8 +340,8 @@ export default function Reports() {
       setReceipts(list)
       if (list.length === 0) setReceiptsError("لا توجد وصولات دفع في هذه الفترة")
       return list
-    } catch {
-      setReceiptsError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setReceiptsError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
       setReceipts(null)
       return []
     } finally {
@@ -396,8 +383,10 @@ export default function Reports() {
     try {
       const paymentMonthKey = p.month || ""
       const [pYear, pMonth] = paymentMonthKey.split("-")
-      const nextCount = await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth })
+      // Compteur par paiement (AN-09) ; le total par reçu est compté à part.
+      const nextCount = (p.printCount || 0) + 1
       await updateDoc(doc(db, "payments", p.id), { printCount: nextCount })
+      await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth }).catch(() => null)
       setReceipts((prev) => (prev ? prev.map((x) => (x.id === p.id ? { ...x, printCount: nextCount } : x)) : prev))
       printReceipt({
         studentName: student?.name || p.studentName || "-",
@@ -409,8 +398,8 @@ export default function Reports() {
         receiptNo: p.receiptNo || "—",
         duplicateCount: nextCount,
       })
-    } catch {
-      setReceiptsError("تعذّرت إعادة الطباعة")
+    } catch (err) {
+      setReceiptsError(reportError("Reports", err, "تعذّرت إعادة الطباعة"))
     }
     setReprintingId("")
   }
@@ -435,8 +424,9 @@ export default function Reports() {
         const student = students.find((s) => s.id === p.studentId)
         const cls = classes.find((c) => c.id === p.classId)
         const [pYear, pMonth] = (p.month || "").split("-")
-        const printCount = await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth })
+        const printCount = (p.printCount || 0) + 1
         await updateDoc(doc(db, "payments", p.id), { printCount })
+        await registerReceiptPrint({ studentId: p.studentId, year: pYear, month: pMonth }).catch(() => null)
         printCounts[p.id] = printCount
         cards.push({
           studentId: p.studentId,
@@ -462,44 +452,12 @@ export default function Reports() {
     setCardPrintLoading(false)
   }
 
-  // ---------- One-time reset before real production use: deletes every
-  // "payments" and "receipts" document so the permanent numbering can
-  // genuinely restart at 0001. Driven from inside the app (same
-  // authenticated Firestore connection) rather than Firebase Console's
-  // "Supprimer la collection" on mobile, which only deletes in batches and
-  // can silently leave some documents behind on a slow connection.
-  const handleWipeTestReceipts = async () => {
-    if (
-      !window.confirm(
-        "سيتم حذف كل محتوى 'payments' و 'receipts' نهائياً (كل الأشهر). لا يمكن التراجع. متابعة؟"
-      )
-    )
-      return
-    setWipeLoading(true)
-    setWipeResult("")
-    try {
-      const [paymentsSnap, receiptsSnap] = await Promise.all([
-        getDocs(collection(db, "payments")),
-        getDocs(collection(db, "receipts")),
-      ])
-      await Promise.all([
-        ...paymentsSnap.docs.map((d) => deleteDoc(d.ref)),
-        ...receiptsSnap.docs.map((d) => deleteDoc(d.ref)),
-      ])
-      setWipeResult(`تم حذف ${paymentsSnap.docs.length} دفعة و ${receiptsSnap.docs.length} وصل نهائياً.`)
-      setReceipts(null)
-      setCardPrintData(null)
-    } catch (err) {
-      setWipeResult(`خطأ أثناء الحذف: ${err?.code || err?.message || "غير معروف"}`)
-    }
-    setWipeLoading(false)
-  }
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">التقارير</h2>
+      <h2 className="page-title">التقارير</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قائمة الأقسام</p>
         <div className="flex gap-2">
           <button
@@ -517,7 +475,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قائمة الطلاب (كل الطلاب)</p>
         <div className="flex gap-2">
           <button
@@ -535,7 +493,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قوائم الطلاب حسب الأقسام</p>
         <select
           value={byClassSelection}
@@ -563,7 +521,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">سجل الحضور</p>
         <select
           value={attClassId}
@@ -608,7 +566,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">سجل التقدم القرآني</p>
         <select
           value={progClassId}
@@ -653,7 +611,7 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mt-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mt-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">سجل وصولات الدفع (جاهز للطباعة)</p>
         <p className="text-xs text-gray-500 dark:text-gray-400">
           يعرض فقط الطلاب الذين دفعوا فعلاً بين التاريخين (حسب تاريخ الدفع الحقيقي)، كل شهر مدفوع بوصله الخاص وبرقمه الدائم. لا يُصدر أي وصل لطالب لم يدفع.
@@ -761,20 +719,6 @@ export default function Reports() {
           </div>
         )}
 
-        <div className="border-t border-dashed border-red-300 dark:border-red-800 pt-3 mt-1">
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2">
-            إعادة ضبط لمرة واحدة قبل البدء الفعلي: حذف نهائي لكل الدفوعات والوصولات في كامل التطبيق (كل الأشهر)،
-            لإعادة الترقيم من 0001 بشكل مضمون 100٪. لا تستعمله بعد تسجيل دفوعات حقيقية.
-          </p>
-          {wipeResult && <p className="text-xs text-emerald-700 dark:text-emerald-400 mb-2">{wipeResult}</p>}
-          <button
-            onClick={handleWipeTestReceipts}
-            disabled={wipeLoading}
-            className="w-full border border-red-400 text-red-700 dark:text-red-400 dark:border-red-700 rounded-lg py-2 text-xs font-bold disabled:opacity-60"
-          >
-            {wipeLoading ? "جارٍ الحذف..." : "🗑️ حذف نهائي لكل الدفوعات والوصولات"}
-          </button>
-        </div>
       </div>
     </div>
   )
