@@ -2,9 +2,12 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { collection, getDocs, query, where } from "firebase/firestore"
 import { db } from "../firebase"
+import { reportError } from "../utils/errors"
 import { PAYMENT_ALERT_DAY, LOW_ATTENDANCE_THRESHOLD } from "../config"
-import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled } from "../utils/finance"
-import { toLocalISODate, MONTH_LABELS } from "../utils/dates"
+import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled, recoveryRate } from "../utils/finance"
+import { Kpi, BarChart, StackedBar } from "../components/Charts"
+import { Users, GraduationCap, CalendarCheck, Bell, Wallet } from "lucide-react"
+import { daysAgo, toLocalISODate, MONTH_LABELS } from "../utils/dates"
 
 // يحوّل رقم هاتف محلي (مثال: "20123456") إلى الصيغة الدولية التي يتطلبها
 // رابط wa.me (بدون "+" وبدون صفر في البداية، مع بادئة رمز البلد تونس 216) —
@@ -44,6 +47,9 @@ export default function Dashboard() {
   const [monthlyFee, setMonthlyFee] = useState(null)
   const [exemptions, setExemptions] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState("")
+  const [reloadKey, setReloadKey] = useState(0)
+  const [trend, setTrend] = useState([])
   const [startDate, setStartDate] = useState(toLocalISODate(new Date()))
   const [endDate, setEndDate] = useState(toLocalISODate(new Date()))
   const [openClasses, setOpenClasses] = useState({})
@@ -55,6 +61,8 @@ export default function Dashboard() {
 
   useEffect(() => {
     const load = async () => {
+      setLoadError("")
+      try {
       const todayStr = toLocalISODate(new Date())
       const [classesSnap, studentsSnap, teachersSnap, notebookSnap, paymentsSnap, exemptionsSnap, feeSettings] = await Promise.all([
         getDocs(collection(db, "classes")),
@@ -72,10 +80,21 @@ export default function Dashboard() {
       setPayments(paymentsSnap.docs.map((d) => d.data()))
       setExemptions(exemptionsSnap.docs.map((d) => d.data()))
       setMonthlyFee(feeForMonth(feeSettings, currentMonthKey))
+      } catch (err) {
+        setLoadError(reportError("Dashboard", err, "تعذّر تحميل لوحة التحكم."))
+      }
       setLoading(false)
     }
     load()
-  }, [])
+  }, [reloadKey])
+
+  // Présence des 14 derniers jours, pour le graphique.
+  useEffect(() => {
+    const from = daysAgo(13)
+    getDocs(query(collection(db, "attendance"), where("date", ">=", from)))
+      .then((snap) => setTrend(snap.docs.map((d) => d.data())))
+      .catch((err) => console.error("[Dashboard] tendance", err))
+  }, [reloadKey])
 
   // Présences : seulement la période affichée (et aujourd'hui), lue côté
   // serveur par date — plus tout l'historique à chaque ouverture (AN-13).
@@ -238,13 +257,86 @@ export default function Dashboard() {
     return lines.join("\n")
   }
 
+  // ---------- Indicateurs (un seul calcul, via computeStudentMonth) ----------
+  const kpis = (() => {
+    const billed = students.filter(isBilled)
+    const statusCounts = { paid: 0, partial: 0, unpaid: 0, exempt: 0 }
+    let collected = 0, remaining = 0, exempted = 0, payable = 0, owing = 0
+    billed.forEach((s) => {
+      const st = computeStudentMonth(
+        payments.filter((p) => p.studentId === s.id),
+        exemptions.filter((e) => e.studentId === s.id),
+        monthlyFee || 0
+      )
+      if (st.status in statusCounts) statusCounts[st.status]++
+      collected += st.collected
+      remaining += st.remaining
+      exempted += st.exempted
+      payable += st.payable
+      if (st.remaining > 0) owing++
+    })
+    const alerts = classesMissingNotebookToday.length + lowAttendanceStudents.length + (showPaymentAlert ? unpaidStudents.length : 0)
+    return {
+      students: billed.length,
+      waitlisted: students.filter((s) => s.waitlisted && s.active !== false).length,
+      statusCounts, collected, remaining, exempted, owing,
+      rate: recoveryRate(collected, payable),
+      alerts,
+    }
+  })()
+
+  const trendData = Array.from({ length: 14 }, (_, i) => {
+    const d = daysAgo(13 - i)
+    const marks = trend
+      .filter((a) => a.date === d)
+      .flatMap((a) => Object.entries(a.records || {}).filter(([id]) => activeStudentIds.has(id)).map(([, v]) => v))
+    return { label: d.slice(8), value: rateOf(marks), title: `${d} : ${marks.length ? `${rateOf(marks)}% (${marks.length} تسجيل)` : "بدون تسجيل"}` }
+  })
+
   if (loading) {
     return <div className="text-center py-10 text-gray-500 dark:text-gray-400">جارٍ التحميل...</div>
   }
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">لوحة التحكم</h2>
+      <h2 className="page-title">لوحة التحكم</h2>
+
+      {loadError && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          <span>{loadError}</span>
+          <button onClick={() => { setLoading(true); setReloadKey((k) => k + 1) }} className="btn-primary px-3 py-1.5">إعادة المحاولة</button>
+        </div>
+      )}
+
+      <section aria-label="المؤشرات الرئيسية" className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Kpi label="الطلاب" value={kpis.students} hint={kpis.waitlisted ? `+ ${kpis.waitlisted} في قائمة الانتظار` : "مسجلون ونشطون"} icon={Users} />
+        <Kpi label="الأساتذة" value={teachers.length} hint={`${classes.length} قسم`} icon={GraduationCap} />
+        <Kpi label="حضور اليوم" value={todayRate === null ? "—" : `${todayRate}%`} hint={todayMarks.length ? `${todayPresent} حاضر · ${todayAbsent} غائب` : "لم يُسجَّل بعد"} tone={todayRate === null ? "default" : todayRate < LOW_ATTENDANCE_THRESHOLD ? "warn" : "good"} icon={CalendarCheck} />
+        <Kpi label="تنبيهات" value={kpis.alerts} hint="كراس، اشتراكات، غياب" tone={kpis.alerts ? "warn" : "good"} icon={Bell} />
+        <Kpi label={`المحصَّل — ${MONTH_LABELS[currentMonthKey.slice(5)]}`} value={`${kpis.collected} د.ت`} hint={kpis.rate === null ? "" : `نسبة الاستخلاص ${kpis.rate}%`} tone="good" icon={Wallet} />
+        <Kpi label="المتبقي" value={`${kpis.remaining} د.ت`} hint={`${kpis.owing} طالب`} tone={kpis.remaining ? "bad" : "good"} />
+        <Kpi label="الإعفاءات" value={`${kpis.exempted} د.ت`} tone="gold" />
+        <Kpi label="قيمة الاشتراك" value={monthlyFee === null ? "—" : `${monthlyFee} د.ت`} hint="لهذا الشهر" />
+      </section>
+
+      <section className="mb-4 grid gap-3 sm:grid-cols-2">
+        <div className="card">
+          <p className="section-title">نسبة الحضور — آخر 14 يومًا</p>
+          <BarChart data={trendData} ariaLabel="نسبة الحضور اليومية خلال آخر 14 يومًا" />
+        </div>
+        <div className="card">
+          <p className="section-title">اشتراكات {MONTH_LABELS[currentMonthKey.slice(5)]}</p>
+          <StackedBar
+            ariaLabel="توزيع حالات الاشتراك لهذا الشهر"
+            parts={[
+              { label: "مدفوع", value: kpis.statusCounts.paid, className: "bg-emerald-600" },
+              { label: "جزئي", value: kpis.statusCounts.partial, className: "bg-amber-500" },
+              { label: "غير مدفوع", value: kpis.statusCounts.unpaid, className: "bg-red-500" },
+              { label: "معفى", value: kpis.statusCounts.exempt, className: "bg-sky-500" },
+            ]}
+          />
+        </div>
+      </section>
 
       {showPaymentAlert && unpaidStudents.length > 0 && (
         <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl p-4 mb-4">
@@ -328,19 +420,19 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-2 gap-3 mb-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{activeStudentsCount}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">الطلاب النشطون</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{classes.length}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">عدد الأقسام</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{teachers.length}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">عدد المعلمين</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {todayRate === null ? "-" : `${todayRate}%`}
           </p>
@@ -349,7 +441,7 @@ export default function Dashboard() {
       </div>
 
       {todayMarks.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 flex justify-around text-center">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 flex justify-around text-center">
           <div>
             <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{todayPresent}</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">حاضر اليوم</p>
@@ -361,7 +453,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">إحصائيات فترة محددة</p>
         <div className="flex gap-2 mb-3">
           <input
@@ -397,7 +489,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">الأقسام</p>
         <div className="space-y-2">
           {classes.map((c) => {
@@ -436,7 +528,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">المعلمون</p>
         <div className="space-y-2">
           {teachers.map((t) => {
@@ -461,7 +553,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">
           تنبيه: طلاب بنسبة حضور منخفضة (أقل من {LOW_ATTENDANCE_THRESHOLD}%)
         </p>

@@ -2,9 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: 'Tajawal', sans-serif;
-  background-color: #f8fafc;
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-gray-50 text-gray-900 antialiased dark:bg-gray-900 dark:text-gray-100;
+    font-family: 'Tajawal', system-ui, sans-serif;
+  }
+  ::selection {
+    @apply bg-emerald-200 text-emerald-900;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-emerald-500 ring-offset-2 ring-offset-gray-50 dark:ring-offset-gray-900;
+  }
+  input, select, textarea {
+    @apply transition-colors;
+  }
+  /* Champs : fond et bordure cohérents dans les deux thèmes */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
+    @apply bg-white dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 focus:border-emerald-500;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Cartes : toutes les cartes blanches de l'application (bg-white + rounded-xl + shadow-sm) */
+  .card {
+    @apply rounded-2xl bg-white p-4 shadow-card dark:bg-gray-800;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition active:scale-[0.98] disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply btn bg-emerald-700 text-white hover:bg-emerald-800;
+  }
+  .btn-secondary {
+    @apply btn border border-gray-200 bg-white text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700;
+  }
+  .btn-danger {
+    @apply btn bg-red-700 text-white hover:bg-red-800;
+  }
+  .field {
+    @apply w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm;
+  }
+  .page-title {
+    @apply mb-4 text-xl font-bold text-gray-900 dark:text-white;
+  }
+  .section-title {
+    @apply mb-3 text-sm font-bold text-gray-900 dark:text-gray-100;
+  }
 }
 
 #print-root {

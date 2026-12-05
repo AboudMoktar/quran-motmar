@@ -11,6 +11,7 @@ import { printReceipt } from "../utils/printReport"
 import { getOrCreateReceipt, registerReceiptPrint, ReceiptCounterMissingError, ensureReceiptCounter } from "../utils/receiptCounter"
 import BottomSheet from "../components/BottomSheet"
 import { toLocalISODate } from "../utils/dates"
+import { confirmDialog, notify } from "../components/UIProvider"
 
 const STATUS_STYLES = {
   paid: "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300",
@@ -191,13 +192,13 @@ export default function Payments() {
 
   const handleQuickPay = async (s, remaining) => {
     if (quickPayingId) return
-    if (isOffline()) { alert(OFFLINE_WRITE_MESSAGE); return }
-    if (!confirm(`تسجيل دفعة كاملة بقيمة ${remaining} د.ت لـ ${s.name}؟`)) return
+    if (isOffline()) { notify(OFFLINE_WRITE_MESSAGE, "error"); return }
+    if (!(await confirmDialog({ message: `تسجيل دفعة كاملة بقيمة ${remaining} د.ت لـ ${s.name}؟` }))) return
     setQuickPayingId(s.id)
     try {
       await recordPayment(s, remaining, toLocalISODate(new Date()), "")
     } catch (err) {
-      alert(paymentErrorMessage(err))
+      notify(paymentErrorMessage(err), "error")
     }
     setQuickPayingId("")
   }
@@ -251,7 +252,7 @@ export default function Payments() {
   }
 
   const handleDeleteEntry = async (col, entry) => {
-    if (confirm("هل تريد حذف هذا السجل؟ سيتم إعادة حساب الوضعية المالية.")) {
+    if ((await confirmDialog({ message: "هل تريد حذف هذا السجل؟ سيتم إعادة حساب الوضعية المالية.", danger: true }))) {
       await deleteDoc(doc(db, col, entry.id))
       logActivity(col === "payments" ? "حذف دفعة" : "حذف إعفاء", `${entry.amount} د.ت`)
     }
@@ -287,9 +288,9 @@ export default function Payments() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">اشتراكات التلاميذ</h2>
+      <h2 className="page-title">اشتراكات التلاميذ</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => selectClass(e.target.value)}
@@ -360,7 +361,7 @@ export default function Payments() {
               ].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0) * -sortMul)
 
               return (
-                <div key={s.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+                <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setExpandedId(expanded ? "" : s.id)}
@@ -392,7 +393,7 @@ export default function Payments() {
                         disabled={quickPayingId === s.id}
                         title="دفعة كاملة بضغطة واحدة"
                         className="shrink-0 flex items-center gap-1 bg-emerald-700 text-white rounded-lg px-2.5 py-2 text-xs disabled:opacity-60"
-                      >
+                       aria-label="دفعة كاملة بضغطة واحدة">
                         <Zap size={14} />
                         {quickPayingId === s.id ? "..." : "دفع كامل"}
                       </button>
@@ -416,12 +417,12 @@ export default function Payments() {
                                     onClick={() => handlePrintReceipt(s.name, s.className, h)}
                                     className="text-emerald-700 dark:text-emerald-400"
                                     title="طباعة وصل الدفع"
-                                  >
+                                   aria-label="طباعة وصل الدفع">
                                     <Printer size={14} />
                                   </button>
                                 )}
                                 {isAdminLevel && (
-                                  <button onClick={() => handleDeleteEntry(h.kind === "payment" ? "payments" : "exemptions", h)}>
+                                  <button onClick={() => handleDeleteEntry(h.kind === "payment" ? "payments" : "exemptions", h)} aria-label="حذف">
                                     <Trash2 size={14} className="text-red-500" />
                                   </button>
                                 )}

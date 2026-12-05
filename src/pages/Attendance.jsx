@@ -8,6 +8,7 @@ import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { scheduleLabel } from "./Classes"
 import { reportError, isNetworkError } from "../utils/errors"
+import { confirmDialog } from "../components/UIProvider"
 
 
 export default function Attendance() {
@@ -33,6 +34,11 @@ export default function Attendance() {
     })
     return unsub
   }, [isAdminLevel, user])
+
+  // Une seule classe (cas fréquent d'un enseignant) : sélection automatique.
+  useEffect(() => {
+    if (!classId && classes.length === 1) setClassId(classes[0].id)
+  }, [classes, classId])
 
   useEffect(() => {
     if (!classId) {
@@ -130,11 +136,11 @@ export default function Attendance() {
       }
       const latestJson = latest.exists() ? recordsSignature(latest.data().records || {}) : null
       if (latestJson !== null && latestJson !== saved) {
-        if (!confirm("تم تعديل ورقة الحضور لهذا اليوم من جهاز آخر بعد فتحها. هل تريد استبدالها بما أدخلته؟")) {
+        if (!(await confirmDialog({ message: "تم تعديل ورقة الحضور لهذا اليوم من جهاز آخر بعد فتحها. هل تريد استبدالها بما أدخلته؟", danger: true }))) {
           setSaving(false)
           return
         }
-      } else if (saved !== null && !confirm("ورقة الحضور لهذا القسم وهذا التاريخ مسجّلة من قبل. هل تريد تحديثها؟")) {
+      } else if (saved !== null && !(await confirmDialog({ message: "ورقة الحضور لهذا القسم وهذا التاريخ مسجّلة من قبل. هل تريد تحديثها؟" }))) {
         setSaving(false)
         return
       }
@@ -184,7 +190,7 @@ export default function Attendance() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الحضور</h2>
+      <h2 className="page-title">الحضور</h2>
       <OfflineSyncPanel />
       {pendingLocal && (
         <p className="mb-3 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200" role="status">
@@ -192,7 +198,7 @@ export default function Attendance() {
         </p>
       )}
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => { setClassId(e.target.value); setHistoryStudentId("") }}
@@ -220,7 +226,7 @@ export default function Attendance() {
       </div>
 
       {classId && canMark && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">قائمة الطلاب</p>
           <div className="space-y-2">
             {students.map((s) => (
@@ -255,7 +261,7 @@ export default function Attendance() {
       )}
 
       {classId && students.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل الحضور لطالب</p>
           <select
             value={historyStudentId}

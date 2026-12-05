@@ -113,41 +113,41 @@ export function printReceipt({ studentName, className, monthText, amount, date, 
 
   root.innerHTML = `
     ${baseStyle}
-    <div style="direction: rtl; font-family: sans-serif; padding: 24px; display:flex; justify-content:center;">
-      <div style="width:100%; max-width:460px; border:2px solid #047857; border-radius:10px; padding:24px; position:relative;">
-        ${isDuplicate ? `<div style="text-align:center; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:8px; padding:6px; font-size:13px; font-weight:bold; margin-bottom:10px;">⚠️ نسخة مكررة — طُبع هذا الوصل ${esc(duplicateCount)} مرات</div>` : ""}
+    <style>
+      @page { size: A5; margin: 10mm; }
+      .rc { direction: rtl; font-family: 'Tajawal', 'Segoe UI', sans-serif; color: #1b1d21; }
+      .rc-card { max-width: 480px; margin: 0 auto; border: 1.5px solid #047857; border-radius: 14px; padding: 22px 24px; position: relative; }
+      .rc-card::before { content: ""; position: absolute; inset: 5px; border: 1px solid #d8b74f; border-radius: 10px; pointer-events: none; }
+      .rc-title { text-align: center; color: #064e3b; font-size: 20px; font-weight: 700; margin: 6px 0 2px; letter-spacing: .5px; }
+      .rc-no { text-align: center; font-size: 12px; color: #6b6a66; margin: 0 0 14px; }
+      .rc-no b { color: #064e3b; font-size: 14px; }
+      .rc-amount { text-align: center; margin: 12px 0 14px; }
+      .rc-amount span { display: inline-block; border: 1.5px solid #d8b74f; background: #fbf6e6; color: #064e3b; border-radius: 12px; padding: 8px 22px; font-size: 22px; font-weight: 700; }
+      .rc-sign { display: flex; justify-content: space-between; margin-top: 44px; font-size: 12px; }
+      .rc-sign div { width: 42%; text-align: center; border-top: 1px solid #57565a; padding-top: 4px; }
+      .rc-foot { text-align: center; font-size: 10px; color: #9d9a93; margin-top: 16px; }
+    </style>
+    <div class="rc">
+      <div class="rc-card">
+        ${isDuplicate ? `<div style="text-align:center; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:8px; padding:6px; font-size:12px; font-weight:bold; margin-bottom:10px;">نسخة مكررة — طُبع هذا الوصل ${esc(duplicateCount)} مرات</div>` : ""}
         ${headerHtml()}
-        <h2 style="text-align:center; margin: 4px 0 2px 0; color:#047857;">وصل دفع اشتراك</h2>
-        ${
-          receiptNo
-            ? `<p style="text-align:center; font-size:11px; color:#888; margin:0 0 12px 0;">رقم الوصل: ${esc(receiptNo)}${isDuplicate ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}</p>`
-            : `<p style="margin:0 0 12px 0;"></p>`
-        }
-        <div style="margin-bottom: 8px;">
-          ${receiptRow("اسم الطالب", studentName)}
-          ${receiptRow("القسم", className || "-")}
-          ${receiptRow("الشهر", monthText)}
-          ${receiptRow("المبلغ المدفوع", `${amount} د.ت`)}
-          ${receiptRow("تاريخ الدفع", date)}
-          ${receiptRow("طريقة الدفع", "نقداً")}
-          ${note ? receiptRow("ملاحظة", note) : ""}
-        </div>
-        <p style="font-size:11px; color:#888; margin-top:12px;">تاريخ الإصدار: ${today}</p>
-        <div style="display:flex; justify-content:space-between; margin-top:48px;">
-          <div style="text-align:center; width:45%;">
-            <p style="border-top:1px solid #333; padding-top:4px; font-size:12px; margin:0;">إمضاء المسؤول</p>
-          </div>
-          <div style="text-align:center; width:45%;">
-            <p style="border-top:1px solid #333; padding-top:4px; font-size:12px; margin:0;">إمضاء ولي الأمر</p>
-          </div>
-        </div>
+        <p class="rc-title">وصل دفع اشتراك</p>
+        <p class="rc-no">${receiptNo ? `رقم الوصل : <b>${esc(receiptNo)}</b>${isDuplicate ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}` : "&nbsp;"}</p>
+        ${receiptRow("اسم الطالب", studentName)}
+        ${receiptRow("القسم", className || "-")}
+        ${receiptRow("شهر الاشتراك", monthText)}
+        ${receiptRow("تاريخ الدفع", date)}
+        ${receiptRow("طريقة الدفع", "نقداً")}
+        ${note ? receiptRow("ملاحظة", note) : ""}
+        <div class="rc-amount"><span>${esc(amount)} د.ت</span></div>
+        <div class="rc-sign"><div>إمضاء المسؤول</div><div>إمضاء ولي الأمر</div></div>
+        <p class="rc-foot">تاريخ الإصدار : ${esc(today)}</p>
       </div>
     </div>
   `
   setTimeout(() => window.print(), 100)
 }
 
-// valueHtml : HTML déjà construit et échappé ; sinon value est échappée ici.
 function miniReceiptRow(label, value, valueHtml) {
   return `
     <div style="display:flex; justify-content:space-between; padding:2.5px 0; border-bottom:1px dashed #ddd; font-size:10px;">

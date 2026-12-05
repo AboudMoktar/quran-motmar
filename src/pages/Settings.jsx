@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext"
 import { logActivity } from "../utils/activityLog"
 import { getFeeSettings, feeForMonth, withNewFee } from "../utils/finance"
 import { currentMonthKey, monthLabel, toLocalISODate } from "../utils/dates"
+import { confirmDialog } from "../components/UIProvider"
 import {
   BACKUP_COLLECTIONS, buildBackup, validateBackup, encryptBackup, decryptBackup,
   isEncrypted, planRestore, applyRestore, serializeValue,
@@ -40,7 +41,7 @@ async function readAllCollections() {
   return collections
 }
 
-const card = "bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3 border-t-4 border-gold-500"
+const card = "bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500"
 const input = "w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
 const primary = "w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60"
 
@@ -84,7 +85,7 @@ export default function Settings() {
       setMessage("يرجى إدخال مبلغ صحيح (0 أو أكثر).")
       return
     }
-    if (fromMonth < currentMonthKey() && !confirm(`سيُطبَّق المبلغ الجديد ابتداءً من ${monthLabel(fromMonth)} وهو شهر سابق. هل تريد المتابعة؟`)) return
+    if (fromMonth < currentMonthKey() && !(await confirmDialog({ message: `سيُطبَّق المبلغ الجديد ابتداءً من ${monthLabel(fromMonth)} وهو شهر سابق. هل تريد المتابعة؟` }))) return
     setSaving(true)
     try {
       const previous = feeForMonth(feeSettings, fromMonth)
@@ -203,7 +204,7 @@ export default function Settings() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الإعدادات</h2>
+      <h2 className="page-title">الإعدادات</h2>
 
       <div className={card}>
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قيمة الاشتراك الشهري</p>

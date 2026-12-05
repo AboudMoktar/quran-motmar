@@ -1,6 +1,6 @@
 import { initializeApp, getApps } from "firebase/app"
-import { getAuth } from "firebase/auth"
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore"
+import { getAuth, connectAuthEmulator } from "firebase/auth"
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator } from "firebase/firestore"
 
 const firebaseConfig = {
   apiKey: "AIzaSyCUou8SgBMCY-EE5_BES2PfsZo09Y-XEqo",
@@ -33,3 +33,11 @@ const secondaryApp = getApps().find((a) => a.name === "Secondary")
 export const secondaryAuth = getAuth(secondaryApp)
 
 export const LOGIN_DOMAIN = "quran-motmar.local"
+
+// Développement et tests visuels uniquement : VITE_USE_EMULATORS=1 branche
+// l'application sur les émulateurs locaux (jamais en production).
+if (import.meta.env.VITE_USE_EMULATORS === "1") {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true })
+  connectAuthEmulator(secondaryAuth, "http://127.0.0.1:9099", { disableWarnings: true })
+  connectFirestoreEmulator(db, "127.0.0.1", 8080)
+}

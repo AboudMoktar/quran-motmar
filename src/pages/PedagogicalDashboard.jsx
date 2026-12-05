@@ -282,7 +282,7 @@ export default function PedagogicalDashboard() {
 
       {!loadingSessions && (
         <div className="space-y-6">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-3">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
                 <Search size={16} className="text-emerald-700 dark:text-emerald-400" />
@@ -400,7 +400,7 @@ export default function PedagogicalDashboard() {
                   <Wrapper
                     key={c.id}
                     onClick={isAdminLevel ? () => navigate(`/classes-progress?classId=${c.id}`) : undefined}
-                    className="w-full bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3 flex items-center justify-between text-right"
+                    className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between text-right"
                   >
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{c.name}</p>
@@ -434,7 +434,7 @@ export default function PedagogicalDashboard() {
                     <button
                       key={t.id}
                       onClick={() => navigate(`/teachers-tracking?teacherId=${t.id}`)}
-                      className="w-full bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3 flex items-center justify-between text-right"
+                      className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between text-right"
                     >
                       <div>
                         <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{t.name}</p>
@@ -465,7 +465,7 @@ export default function PedagogicalDashboard() {
                   <Wrapper
                     key={`${s.classId}_${s.date}`}
                     onClick={isAdminLevel ? () => navigate(`/classes-progress?classId=${s.classId}`) : undefined}
-                    className="w-full bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3 flex items-center justify-between text-right"
+                    className="w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between text-right"
                   >
                     <div>
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100">📅 {friendlyDate(s.date)} — {s.className}</p>

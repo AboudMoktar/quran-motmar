@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { Link } from "react-router-dom"
 import { collection, onSnapshot, addDoc, updateDoc, doc, query, where } from "firebase/firestore"
 import { subscribeWhereIn, classesQueryFor } from "../utils/scope"
 import { Search, Pencil, Phone, Upload, Download, X } from "lucide-react"
@@ -12,6 +13,7 @@ import { useAuth } from "../context/AuthContext"
 import { getCapacity, calculateAge } from "../utils/students"
 import { toLocalISODate } from "../utils/dates"
 import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
+import { confirmDialog, notify } from "../components/UIProvider"
 
 
 const emptyForm = {
@@ -187,7 +189,7 @@ export default function Students() {
     const duplicate = students.find(
       (s) => s.id !== editingId && s.classId === form.classId && (s.name || "").trim().toLowerCase() === fullName.toLowerCase()
     )
-    if (duplicate && !confirm(`يوجد طالب بنفس الاسم "${fullName}" في هذا القسم. هل تريد المتابعة رغم ذلك؟`)) return
+    if (duplicate && !(await confirmDialog({ message: `يوجد طالب بنفس الاسم "${fullName}" في هذا القسم. هل تريد المتابعة رغم ذلك؟` }))) return
     const data = {
       firstName,
       lastName,
@@ -212,7 +214,7 @@ export default function Students() {
       }
       setSheetOpen(false)
       if (willWaitlist) {
-        setTimeout(() => alert(`القسم "${cls?.name || ""}" ممتلئ (${classCapacity} طالب) — تمت إضافة الطالب إلى قائمة الانتظار`), 100)
+        notify(`القسم "${cls?.name || ""}" ممتلئ (${classCapacity} طالب) — تمت إضافة الطالب إلى قائمة الانتظار`, "warning")
       }
     } catch (err) {
       setError(reportError("Students", err, "حدث خطأ أثناء الحفظ"))
@@ -225,7 +227,7 @@ export default function Students() {
     ).length
     const promoteCapacity = getCapacity(classes.find((c) => c.id === s.classId))
     if (currentSeats >= promoteCapacity) {
-      alert(`القسم ممتلئ (${promoteCapacity} طالب) — لا يمكن الترقية الآن`)
+      notify(`القسم ممتلئ (${promoteCapacity} طالب) — لا يمكن الترقية الآن`, "error")
       return
     }
     await updateDoc(doc(db, "students", s.id), { waitlisted: false })
@@ -233,7 +235,7 @@ export default function Students() {
   }
 
   const handleDelete = async (s) => {
-    if (confirm("هل تريد نقل هذا الطالب إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.")) {
+    if ((await confirmDialog({ message: "هل تريد نقل هذا الطالب إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.", danger: true }))) {
       await updateDoc(doc(db, "students", s.id), { deletedAt: Date.now() })
       logActivity("نقل طالب إلى المحذوفات", s.name)
     }
@@ -447,18 +449,18 @@ export default function Students() {
         {filteredStudents.map((s) => {
           const age = calculateAge(s.birthDate)
           return (
-            <div key={s.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+            <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
               <div className="flex items-start gap-3 mb-2">
                 <div className="w-10 h-10 rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm shrink-0">
                   {(s.firstName || s.name || "?").charAt(0)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <p className="font-medium text-sm text-gray-900 dark:text-gray-100">
+                    <Link to={`/students/${s.id}`} className="font-medium text-sm text-gray-900 dark:text-gray-100 hover:text-emerald-700 dark:hover:text-emerald-400 underline-offset-4 hover:underline">
                       {s.name} {age !== null && `(${age} سنة)`}
-                    </p>
+                    </Link>
                     <div className="flex items-center gap-3 shrink-0">
-                      <button onClick={() => openEdit(s)} className="text-emerald-700 dark:text-emerald-400">
+                      <button onClick={() => openEdit(s)} className="text-emerald-700 dark:text-emerald-400" aria-label="تعديل">
                         <Pencil size={16} />
                       </button>
                       {isAdminLevel && (

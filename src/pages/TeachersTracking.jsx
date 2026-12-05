@@ -83,9 +83,9 @@ export default function TeachersTracking() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">👨‍🏫 متابعة الأساتذة</h2>
+      <h2 className="page-title">👨‍🏫 متابعة الأساتذة</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
         <select
           value={teacherId}
           onChange={(e) => setTeacherId(e.target.value)}
@@ -104,7 +104,7 @@ export default function TeachersTracking() {
 
       {teacherId && !loading && (
         <>
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-2">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-2">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
               الأستاذ {selectedTeacher?.name}
             </p>
@@ -148,7 +148,7 @@ export default function TeachersTracking() {
             {sessions.map((session) => {
               const key = `${session.classId}_${session.date}`
               return (
-                <div key={key} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+                <div key={key} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
                   <button
                     onClick={() => toggleKey(key)}
                     className="w-full flex items-center justify-between"

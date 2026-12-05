@@ -16,6 +16,7 @@ import FAB from "../components/FAB"
 import BottomSheet from "../components/BottomSheet"
 import { toLocalISODate } from "../utils/dates"
 import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
+import { confirmDialog } from "../components/UIProvider"
 
 const DAYS_LABELS = {
   sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
@@ -67,6 +68,11 @@ export default function ClassNotebook() {
     })
     return unsub
   }, [isAdminLevel, user])
+
+  // Une seule classe (cas fréquent d'un enseignant) : sélection automatique.
+  useEffect(() => {
+    if (!classId && classes.length === 1) setClassId(classes[0].id)
+  }, [classes, classId])
 
   const selectedClass = classes.find((c) => c.id === classId)
 
@@ -188,7 +194,7 @@ export default function ClassNotebook() {
   }
 
   const handleDelete = async (session) => {
-    if (confirm("هل تريد حذف هذه الحصة نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.")) {
+    if ((await confirmDialog({ message: "هل تريد حذف هذه الحصة نهائيًا؟ لا يمكن التراجع عن هذا الإجراء.", danger: true }))) {
       await deleteSession(session.classId, session.date)
       logActivity("حذف حصة من كراس القسم", `${session.className || ""} — ${session.date}`)
       await loadSessions(classId)
@@ -212,7 +218,7 @@ export default function ClassNotebook() {
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
         <select
           value={classId}
           onChange={(e) => setClassId(e.target.value)}
@@ -237,7 +243,7 @@ export default function ClassNotebook() {
           )}
 
           {!loadingSessions && sessions.map((session) => (
-            <div key={session.date} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+            <div key={session.date} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
               <button
                 onClick={() => toggleDate(session.date)}
                 className="w-full flex items-center justify-between"
@@ -339,7 +345,7 @@ export default function ClassNotebook() {
                       {idx === 0 ? "الدرس الأول" : `الدرس ${idx + 1}`}
                     </p>
                     {lessons.length > 1 && (
-                      <button type="button" onClick={() => removeLessonRow(lesson.id)} className="text-gray-400">
+                      <button type="button" onClick={() => removeLessonRow(lesson.id)} className="text-gray-400" aria-label="إغلاق">
                         <X size={16} />
                       </button>
                     )}

@@ -8,6 +8,7 @@ import BottomSheet from "../components/BottomSheet"
 import FloatingInput from "../components/FloatingInput"
 import { logActivity } from "../utils/activityLog"
 import { reportError } from "../utils/errors"
+import { confirmDialog } from "../components/UIProvider"
 
 const ONLINE_WINDOW_MS = 5 * 60 * 1000
 const ROLE_LABELS = { staff: "إداري", teacher: "معلم" }
@@ -112,7 +113,7 @@ export default function Teachers() {
   }
 
   const handleDelete = async (m) => {
-    if (confirm("هل تريد نقل هذا العضو إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.")) {
+    if ((await confirmDialog({ message: "هل تريد نقل هذا العضو إلى المحذوفات؟ يمكن استعادته خلال 7 أيام.", danger: true }))) {
       await updateDoc(doc(db, "users", m.id), { deletedAt: Date.now() })
       logActivity("نقل عضو إلى المحذوفات", m.name)
     }
@@ -124,7 +125,7 @@ export default function Teachers() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الفريق</h2>
+      <h2 className="page-title">الفريق</h2>
 
       <div className="relative mb-4">
         <Search size={18} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -138,7 +139,7 @@ export default function Teachers() {
 
       <div className="space-y-2">
         {filteredMembers.map((m) => (
-          <div key={m.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+          <div key={m.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
             <div className="flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
@@ -156,7 +157,7 @@ export default function Teachers() {
                 </span>
               </div>
               <div className="flex items-center gap-3">
-                <button onClick={() => openEdit(m)} className="text-emerald-700 dark:text-emerald-400">
+                <button onClick={() => openEdit(m)} className="text-emerald-700 dark:text-emerald-400" aria-label="تعديل">
                   <Pencil size={16} />
                 </button>
                 <button onClick={() => handleDelete(m)} className="text-red-600 dark:text-red-400 text-xs">

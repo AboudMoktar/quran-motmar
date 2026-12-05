@@ -29,6 +29,11 @@ export default function Progress() {
     return unsub
   }, [isAdminLevel, user])
 
+  // Une seule classe (cas fréquent d'un enseignant) : sélection automatique.
+  useEffect(() => {
+    if (!classId && classes.length === 1) setClassId(classes[0].id)
+  }, [classes, classId])
+
   useEffect(() => {
     if (!classId) {
       setStudents([])
@@ -116,9 +121,9 @@ export default function Progress() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">التقدم القرآني</h2>
+      <h2 className="page-title">التقدم القرآني</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-3">
         <select
           value={classId}
           onChange={(e) => { setClassId(e.target.value); setHistoryStudentId("") }}
@@ -145,7 +150,7 @@ export default function Progress() {
       )}
 
       {classId && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">تسجيل التقدم — {date}</p>
           <div className="space-y-4">
             {students.map((s) => {
@@ -222,7 +227,7 @@ export default function Progress() {
       )}
 
       {classId && students.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل تقدم طالب</p>
           <select
             value={historyStudentId}
@@ -262,7 +267,7 @@ export default function Progress() {
       )}
 
       {classId && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
           <p className="text-sm font-medium mb-3 text-gray-900 dark:text-gray-100">سجل القسم الكامل</p>
           <div className="space-y-2">
             {classHistory.map((entry) => {

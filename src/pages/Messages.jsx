@@ -7,6 +7,7 @@ import { scheduleLabel, scheduleDayKeys, timeForDate } from "./Classes"
 import { getSessionsForClass, buildReviewMessage } from "../utils/classNotebook"
 import { toLocalISODate, MONTH_LABELS } from "../utils/dates"
 import { reportError } from "../utils/errors"
+import { confirmDialog } from "../components/UIProvider"
 
 const MONTHS = ["01","02","03","04","05","06","07","08","09","10","11","12"]
 
@@ -420,14 +421,14 @@ export default function Messages() {
 
   // إرسال فعلي فقط بعد تأكيد صريح من المستخدم (يذكر عدد المستلمين)، تمامًا
   // كما تنص المواصفات: "لا ترسل أي رسالة دون تأكيد نهائي من المستخدم".
-  const handleReviewConfirmSend = () => {
+  const handleReviewConfirmSend = async () => {
     setReviewError("")
     const recipients = reviewRecipients()
     if (recipients.length === 0) {
       setReviewError("لا يوجد مستلمون بأرقام هواتف صالحة ضمن الاختيار الحالي")
       return
     }
-    if (!confirm(`سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟`)) return
+    if (!(await confirmDialog({ message: `سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟` }))) return
     openSms(recipients.map((r) => r.phone), reviewText)
   }
 
@@ -476,7 +477,7 @@ export default function Messages() {
 
   // إرسال فعلي فقط بعد تأكيد صريح يذكر عدد المستلمين، بنفس مبدأ رسالة
   // المراجعة حسب القسم.
-  const handleCustomConfirmSend = () => {
+  const handleCustomConfirmSend = async () => {
     setCustomError("")
     if (!customText.trim()) {
       setCustomError("يرجى كتابة نص الرسالة")
@@ -487,7 +488,7 @@ export default function Messages() {
       setCustomError("لم يتم اختيار أي مستلم")
       return
     }
-    if (!confirm(`سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟`)) return
+    if (!(await confirmDialog({ message: `سيتم فتح تطبيق الرسائل لإرسال هذا النص إلى ${recipients.length} ولي أمر. هل تريد المتابعة؟` }))) return
     openSms(recipients.map((r) => r.phone), customText)
   }
 
@@ -525,9 +526,9 @@ export default function Messages() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الرسائل</h2>
+      <h2 className="page-title">الرسائل</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-3 border-t-4 border-gold-500">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3 border-t-4 border-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">نوع الرسالة</p>
         <select
           value={messageType}

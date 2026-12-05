@@ -5,6 +5,7 @@ import { ThemeProvider } from "./context/ThemeContext"
 import Login from "./pages/Login"
 import Layout from "./components/Layout"
 import ErrorBoundary from "./components/ErrorBoundary"
+import UIProvider from "./components/UIProvider"
 
 // Chaque écran est chargé à la demande : le premier chargement ne contient que
 // la connexion, la mise en page et l'écran ouvert.
@@ -12,6 +13,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard"))
 const Teachers = lazy(() => import("./pages/Teachers"))
 const Classes = lazy(() => import("./pages/Classes"))
 const Students = lazy(() => import("./pages/Students"))
+const StudentProfile = lazy(() => import("./pages/StudentProfile"))
 const Attendance = lazy(() => import("./pages/Attendance"))
 const Payments = lazy(() => import("./pages/Payments"))
 const Finance = lazy(() => import("./pages/Finance"))
@@ -72,6 +74,7 @@ function AppContent() {
         <Route path="/teachers" element={<AdminRoute><Teachers /></AdminRoute>} />
         <Route path="/classes" element={<AdminRoute><Classes /></AdminRoute>} />
         <Route path="/students" element={<Students />} />
+        <Route path="/students/:id" element={<StudentProfile />} />
         <Route path="/reports" element={<AdminRoute><Reports /></AdminRoute>} />
         <Route path="/finance" element={<AdminRoute><Finance /></AdminRoute>} />
         <Route path="/messages" element={<AdminRoute><Messages /></AdminRoute>} />
@@ -99,7 +102,9 @@ function App() {
     <BrowserRouter>
       <AuthProvider>
         <ThemeProvider>
-          <AppContent />
+          <UIProvider>
+            <AppContent />
+          </UIProvider>
         </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>

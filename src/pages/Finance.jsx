@@ -283,9 +283,9 @@ export default function Finance() {
 
   return (
     <div>
-      <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الوضعية المالية</h2>
+      <h2 className="page-title">الوضعية المالية</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 space-y-3">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3">
         <div className="flex gap-2">
           <div className="flex-1">
             <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">من شهر</label>
@@ -329,30 +329,30 @@ export default function Finance() {
       {summary && (
         <>
           <div className="grid grid-cols-2 gap-2 mb-4">
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-gray-900 dark:text-gray-100">{summary.totalDue} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">المبلغ المستحق</p>
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-emerald-700 dark:text-emerald-400">{summary.totalPaid} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">المبلغ المدفوع</p>
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-red-600 dark:text-red-400">{summary.totalRemaining} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">المبلغ المتبقي</p>
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center border-t-4 border-gold-500">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
               <p className="text-xl font-bold text-blue-700 dark:text-blue-400">{summary.totalExempted} د.ت</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">الإعفاءات</p>
             </div>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4 text-center">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 text-center">
             <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{summary.rate}%</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">نسبة الاستخلاص</p>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
             <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">وضعية الطلاب</p>
             <div className="grid grid-cols-4 gap-2 text-center">
               <div>
@@ -375,7 +375,7 @@ export default function Finance() {
           </div>
 
           {summary.months.length > 1 && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
               <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">حسب الشهر</p>
               <div className="space-y-1">
                 {summary.monthRows.map((r) => (
@@ -389,7 +389,7 @@ export default function Finance() {
           )}
 
           {classFilter === "all" && summary.classRows.length > 0 && (
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
               <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">حسب القسم</p>
               <div className="space-y-1">
                 {summary.classRows.map((r) => (
@@ -402,7 +402,7 @@ export default function Finance() {
             </div>
           )}
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
             <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">
               المتأخرات ({summary.unpaidRows.length})
             </p>
@@ -431,7 +431,7 @@ export default function Finance() {
             </button>
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-4">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
             <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">البحث عن طالب</p>
             <div className="relative mb-3">
               <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -483,7 +483,7 @@ export default function Finance() {
             )}
           </div>
 
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-2">
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-2">
             <p className="font-medium text-sm mb-1 text-gray-900 dark:text-gray-100">التصدير</p>
             <button onClick={handleExportExcel} className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm">
               تصدير Excel (كل التقارير)

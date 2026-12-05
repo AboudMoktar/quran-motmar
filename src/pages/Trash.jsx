@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { collection, onSnapshot, doc, updateDoc, deleteDoc, getDocs, query, where, limit } from "firebase/firestore"
 import { db } from "../firebase"
 import { logActivity } from "../utils/activityLog"
+import { confirmDialog, notify } from "../components/UIProvider"
 
 const TYPE_LABELS = { students: "طالب", classes: "قسم", users: "عضو فريق" }
 export const RETENTION_DAYS = 7
@@ -95,10 +96,10 @@ export default function Trash() {
     const reasons = await blockersFor(item)
     if (reasons.length > 0) {
       setBlocked((prev) => ({ ...prev, [item.id]: reasons }))
-      alert(`لا يمكن الحذف النهائي : ${reasons.join("، ")}. يبقى العنصر مؤرشفًا في المحذوفات حفاظًا على السجلات.`)
+      notify(`لا يمكن الحذف النهائي : ${reasons.join("، ")}. يبقى العنصر مؤرشفًا في المحذوفات حفاظًا على السجلات.`, "error")
       return
     }
-    if (confirm("هذا الإجراء نهائي ولا يمكن التراجع عنه. هل تريد المتابعة؟")) {
+    if ((await confirmDialog({ message: "هذا الإجراء نهائي ولا يمكن التراجع عنه. هل تريد المتابعة؟", danger: true }))) {
       await deleteDoc(doc(db, item.col, item.id))
       logActivity("حذف نهائي", item.name || item.username || item.id)
     }
@@ -119,7 +120,7 @@ export default function Trash() {
           const daysLeft = Math.max(0, Math.ceil((item.deletedAt + RETENTION_MS - Date.now()) / (24 * 60 * 60 * 1000)))
           const reasons = blocked[item.id]
           return (
-            <div key={`${item.col}-${item.id}`} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-3">
+            <div key={`${item.col}-${item.id}`} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{item.name || item.username || item.id}</p>
