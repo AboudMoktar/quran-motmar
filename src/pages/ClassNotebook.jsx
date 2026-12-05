@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, query, where } from "firebase/firestore"
+import { onSnapshot } from "firebase/firestore"
 import { Link } from "react-router-dom"
 import { Pencil, Trash2, ChevronDown, ChevronUp, X, LayoutDashboard } from "lucide-react"
-import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS, surahName } from "../utils/quran"
@@ -15,15 +14,8 @@ import {
 import { logActivity } from "../utils/activityLog"
 import FAB from "../components/FAB"
 import BottomSheet from "../components/BottomSheet"
-
-// نفس الدالة المستعملة في بقية التطبيق لتجنّب مشكلة توقيت UTC عند بناء
-// تاريخ اليوم محليًا.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
+import { reportError } from "../utils/errors"
 
 const DAYS_LABELS = {
   sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
@@ -53,7 +45,7 @@ function lessonsSummary(lessons) {
 const emptyLessonRow = () => ({ id: newLessonId(), surah: "", fromAyah: "", toAyah: "" })
 
 export default function ClassNotebook() {
-  const { user, name, role, isAdminLevel } = useAuth()
+  const { user, name, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [sessions, setSessions] = useState([])
@@ -188,8 +180,8 @@ export default function ClassNotebook() {
       logActivity(editingDate ? "تعديل حصة في كراس القسم" : "إضافة حصة في كراس القسم", `${selectedClass?.name || ""} — ${date}`)
       setSheetOpen(false)
       await loadSessions(classId)
-    } catch {
-      setError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setError(reportError("ClassNotebook", err, "حدث خطأ أثناء الحفظ"))
     }
     setSaving(false)
   }

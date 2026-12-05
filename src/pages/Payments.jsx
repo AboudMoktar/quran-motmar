@@ -9,17 +9,7 @@ import { logActivity } from "../utils/activityLog"
 import { printReceipt } from "../utils/printReport"
 import { getOrCreateReceipt, registerReceiptPrint, ReceiptCounterMissingError, ensureReceiptCounter } from "../utils/receiptCounter"
 import BottomSheet from "../components/BottomSheet"
-
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1). Matters here
-// because handleQuickPay uses this as the actual recorded payment date.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
 
 const STATUS_STYLES = {
   paid: "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300",
@@ -41,7 +31,7 @@ function paymentErrorMessage(err) {
 }
 
 export default function Payments() {
-  const { user, role, isAdminLevel } = useAuth()
+  const { user, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [students, setStudents] = useState([])
@@ -100,7 +90,10 @@ export default function Payments() {
       if (lastClassId && classes.some((c) => c.id === lastClassId)) {
         setClassId(lastClassId)
       }
-    } catch {}
+    } catch (err) {
+     console.error("[Payments]", err)
+      // stockage local indisponible (navigation privée) : pas de classe mémorisée
+    }
   }, [classes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectClass = (id) => {
@@ -109,7 +102,10 @@ export default function Payments() {
     setSearch("")
     try {
       if (id) localStorage.setItem("quran_motmar_last_payment_class", id)
-    } catch {}
+    } catch (err) {
+     console.error("[Payments]", err)
+      // stockage local indisponible : sans conséquence
+    }
   }
 
   useEffect(() => {

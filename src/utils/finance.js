@@ -6,11 +6,12 @@
 import { doc, getDoc } from "firebase/firestore"
 import { db } from "../firebase"
 import { MONTHS, MONTH_LABELS } from "./dates"
+import { MONTHLY_FEE } from "../config"
 
 export { MONTHS, MONTH_LABELS }
 export { monthLabel, monthsInRange, lastDayOfMonth } from "./dates"
 
-export const DEFAULT_FEE = 20
+export const DEFAULT_FEE = MONTHLY_FEE
 
 export const STATUS_LABELS = {
   paid: "مدفوع",

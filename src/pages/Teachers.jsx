@@ -7,6 +7,7 @@ import FAB from "../components/FAB"
 import BottomSheet from "../components/BottomSheet"
 import FloatingInput from "../components/FloatingInput"
 import { logActivity } from "../utils/activityLog"
+import { reportError } from "../utils/errors"
 
 const ONLINE_WINDOW_MS = 5 * 60 * 1000
 const ROLE_LABELS = { staff: "إداري", teacher: "معلم" }
@@ -68,8 +69,8 @@ export default function Teachers() {
         })
         logActivity("تعديل عضو", form.name.trim())
         setSheetOpen(false)
-      } catch {
-        setError("حدث خطأ أثناء الحفظ")
+      } catch (err) {
+        setError(reportError("Teachers", err, "حدث خطأ أثناء الحفظ"))
       }
       return
     }

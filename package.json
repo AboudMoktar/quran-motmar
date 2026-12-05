@@ -10,7 +10,9 @@
     "test": "vitest run tests/unit",
     "test:rules": "firebase emulators:exec --only firestore --project demo-quran-motmar \"vitest run tests/rules\"",
     "test:all": "npm run test && npm run test:rules && npm run test:backup",
-    "test:backup": "firebase emulators:exec --only firestore --project demo-quran-motmar-backup \"bash scripts/e2e-backup-restore.sh\""
+    "test:backup": "firebase emulators:exec --only firestore --project demo-quran-motmar-backup \"bash scripts/e2e-backup-restore.sh\"",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run test && npm run build"
   },
   "dependencies": {
     "firebase": "^10.13.0",
@@ -21,11 +23,16 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@firebase/rules-unit-testing": "^3.0.4",
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "firebase-admin": "^12.7.0",
     "firebase-tools": "^13.35.1",
+    "globals": "^15.15.0",
     "postcss": "^8.4.41",
     "tailwindcss": "^3.4.10",
     "vite": "^5.4.0",

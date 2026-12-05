@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react"
 import { collection, getDocs, onSnapshot, query, where } from "firebase/firestore"
 import { db } from "../firebase"
-import { ASSOCIATION_NAME, BRANCH_LABEL } from "../config"
+import { ASSOCIATION_NAME, BRANCH_LABEL, LOW_ATTENDANCE_THRESHOLD } from "../config"
 import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled } from "../utils/finance"
 import { scheduleLabel, scheduleDayKeys, timeForDate } from "./Classes"
 import { getSessionsForClass, buildReviewMessage } from "../utils/classNotebook"
+import { toLocalISODate, MONTH_LABELS } from "../utils/dates"
+import { reportError } from "../utils/errors"
 
 const MONTHS = ["01","02","03","04","05","06","07","08","09","10","11","12"]
-const MONTH_LABELS = {
-  "01": "جانفي", "02": "فيفري", "03": "مارس", "04": "أفريل",
-  "05": "ماي", "06": "جوان", "07": "جويلية", "08": "أوت",
-  "09": "سبتمبر", "10": "أكتوبر", "11": "نوفمبر", "12": "ديسمبر"
-}
-const LOW_ATTENDANCE_THRESHOLD = 70
 
 const DAYS_LABELS = {
   sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
@@ -30,17 +26,6 @@ function dayNameForDate(dateStr) {
   if (!dateStr) return ""
   const idx = new Date(`${dateStr}T00:00:00`).getDay()
   return DAYS_LABELS[DAY_KEYS_BY_INDEX[idx]] || ""
-}
-
-// Formats a Date as a local YYYY-MM-DD string. toISOString() converts to UTC
-// first, which silently rolls the date back by one day for any positive UTC
-// offset (e.g. Tunisia, UTC+1) whenever it's applied to a local midnight —
-// exactly the bug that made "the next Sunday" come out as a Saturday.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
 }
 
 // Finds the soonest date (today or later) that falls on one of the class's
@@ -257,7 +242,8 @@ export default function Messages() {
       setEnrolledRecipients(recipients)
       setLoadingEnrolled(false)
       return recipients
-    } catch {
+    } catch (err) {
+      console.error("[Messages]", err)
       setLoadingEnrolled(false)
       return []
     }
@@ -290,7 +276,8 @@ export default function Messages() {
       setUnpaidRecipients(recipients)
       setLoadingUnpaid(false)
       return recipients
-    } catch {
+    } catch (err) {
+      console.error("[Messages]", err)
       setLoadingUnpaid(false)
       return []
     }
@@ -327,7 +314,8 @@ export default function Messages() {
       setAbsenceRecipients(result)
       setLoadingAbsence(false)
       return result
-    } catch {
+    } catch (err) {
+      console.error("[Messages]", err)
       setLoadingAbsence(false)
       return []
     }
@@ -396,8 +384,8 @@ export default function Messages() {
         .map((d) => ({ id: d.id, ...d.data() }))
         .filter((s) => !s.deletedAt && s.active !== false && s.parentPhone && s.parentPhone.trim())
       setReviewStudents(students)
-    } catch {
-      setReviewError("تعذّر تحميل حصص هذا القسم")
+    } catch (err) {
+      setReviewError(reportError("Messages", err, "تعذّر تحميل حصص هذا القسم"))
     }
     setLoadingReviewSessions(false)
     setLoadingReviewStudents(false)
@@ -458,8 +446,8 @@ export default function Messages() {
       setCustomStudents(list)
       setCustomSelectedIds(new Set(list.map((s) => s.id))) // الكل محدَّد افتراضيًا
       setCustomLoaded(true)
-    } catch {
-      setCustomError("تعذّر تحميل قائمة الطلاب")
+    } catch (err) {
+      setCustomError(reportError("Messages", err, "تعذّر تحميل قائمة الطلاب"))
     }
     setLoadingCustomStudents(false)
   }

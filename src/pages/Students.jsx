@@ -11,19 +11,8 @@ import FloatingSelect from "../components/FloatingSelect"
 import { logActivity } from "../utils/activityLog"
 import { useAuth } from "../context/AuthContext"
 import { getCapacity } from "./Classes"
-
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1). Only for
-// "now" lookups below — NOT for toDateString()'s Date-object branch,
-// where the xlsx library already builds its dates in UTC, so
-// toISOString() there is the correct read, not a bug.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
+import { reportError } from "../utils/errors"
 
 export function calculateAge(birthDate) {
   if (!birthDate) return null
@@ -234,8 +223,8 @@ export default function Students() {
       if (willWaitlist) {
         setTimeout(() => alert(`القسم "${cls?.name || ""}" ممتلئ (${classCapacity} طالب) — تمت إضافة الطالب إلى قائمة الانتظار`), 100)
       }
-    } catch {
-      setError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setError(reportError("Students", err, "حدث خطأ أثناء الحفظ"))
     }
   }
 
@@ -372,7 +361,8 @@ export default function Students() {
         })
         setImportRows(parsed)
         setImportErrors(errors)
-      } catch {
+      } catch (err) {
+        console.error("[Students]", err)
         setImportErrors(["تعذّر قراءة الملف. تأكد من أنه بصيغة Excel صحيحة (.xlsx)."])
         setImportRows([])
       }
@@ -390,7 +380,8 @@ export default function Students() {
       try {
         await addDoc(collection(db, "students"), { ...data, deletedAt: null })
         success++
-      } catch {
+      } catch (err) {
+        console.error("[Students]", err)
         failed++
       }
     }

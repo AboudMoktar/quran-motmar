@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react"
 import { collection, getDocs, query, where } from "firebase/firestore"
 import { db } from "../firebase"
-import { MONTHS, monthLabel, monthsInRange, lastDayOfMonth, computeStudentMonth, STATUS_LABELS, getFeeSettings, feeForMonth, isBilled, recoveryRate } from "../utils/finance"
+import { monthLabel, monthsInRange, lastDayOfMonth, computeStudentMonth, STATUS_LABELS, getFeeSettings, feeForMonth, isBilled, recoveryRate } from "../utils/finance"
 import { exportExcelMultiSheet } from "../utils/exportExcel"
 import { printMultiSection } from "../utils/printReport"
 import { Search } from "lucide-react"
+import { reportError } from "../utils/errors"
 
 function rateLabel(collected, payable) {
   const r = recoveryRate(collected, payable)
@@ -174,8 +175,8 @@ export default function Finance() {
         studentsList: activeStudents,
         feeSettings,
       })
-    } catch {
-      setError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setError(reportError("Finance", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setLoading(false)
   }

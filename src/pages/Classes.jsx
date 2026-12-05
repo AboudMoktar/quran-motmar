@@ -7,6 +7,7 @@ import BottomSheet from "../components/BottomSheet"
 import FloatingInput from "../components/FloatingInput"
 import FloatingSelect from "../components/FloatingSelect"
 import { logActivity } from "../utils/activityLog"
+import { reportError } from "../utils/errors"
 
 const DAYS = [
   { key: "sun", label: "الأحد" },
@@ -193,8 +194,8 @@ export default function Classes() {
         logActivity("إضافة قسم", data.name)
       }
       setSheetOpen(false)
-    } catch {
-      setError("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setError(reportError("Classes", err, "حدث خطأ أثناء الحفظ"))
     }
   }
 

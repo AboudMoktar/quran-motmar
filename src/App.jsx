@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext"
 import { ThemeProvider } from "./context/ThemeContext"
 import Login from "./pages/Login"
 import Layout from "./components/Layout"
+import ErrorBoundary from "./components/ErrorBoundary"
 import Dashboard from "./pages/Dashboard"
 import Teachers from "./pages/Teachers"
 import Classes from "./pages/Classes"
@@ -55,6 +56,7 @@ function AppContent() {
 
   return (
     <Layout>
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<AdminRoute><Dashboard /></AdminRoute>} />
@@ -77,6 +79,7 @@ function AppContent() {
         <Route path="/pedagogical-dashboard" element={<PedagogicalDashboard />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
+      </ErrorBoundary>
     </Layout>
   )
 }

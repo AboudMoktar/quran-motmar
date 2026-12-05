@@ -4,19 +4,11 @@ import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS, TAJWID_OPTIONS, HIFZ_OPTIONS, surahName, progressPercent } from "../utils/quran"
-
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1).
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate } from "../utils/dates"
+import { reportError } from "../utils/errors"
 
 export default function Progress() {
-  const { user, role, isAdminLevel } = useAuth()
+  const { user, isAdminLevel } = useAuth()
   const [classes, setClasses] = useState([])
   const [classId, setClassId] = useState("")
   const [students, setStudents] = useState([])
@@ -91,8 +83,8 @@ export default function Progress() {
         records,
       })
       setMessage("تم حفظ التقدم بنجاح")
-    } catch {
-      setMessage("حدث خطأ أثناء الحفظ")
+    } catch (err) {
+      setMessage(reportError("Progress", err, "حدث خطأ أثناء الحفظ"))
     }
     setSaving(false)
     setTimeout(() => setMessage(""), 3000)

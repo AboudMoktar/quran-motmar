@@ -8,6 +8,8 @@ import { scheduleLabel } from "./Classes"
 import { calculateAge } from "./Students"
 import { monthLabel } from "../utils/finance"
 import { registerReceiptPrint } from "../utils/receiptCounter"
+import { toLocalISODate } from "../utils/dates"
+import { reportError } from "../utils/errors"
 
 // Pulls the leading integer out of a receipt number like "0007/26" so the
 // registry can be sorted by its REAL numeric value (1, 2, 3, ..., 10, 11)
@@ -17,19 +19,6 @@ function receiptSeq(receiptNo) {
   return match ? Number(match[1]) : 0
 }
 
-const DAYS_LABELS = {
-  sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
-  thu: "الخميس", fri: "الجمعة", sat: "السبت"
-}
-
-// Local (not UTC) YYYY-MM-DD — toISOString() would roll the date back by a
-// day for any positive UTC offset (e.g. Tunisia) when called near midnight.
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
 
 function firstDayOfMonth() {
   const d = new Date()
@@ -202,8 +191,8 @@ export default function Reports() {
           `الفترة: من ${startDate} إلى ${endDate}`,
         ])
       }
-    } catch {
-      setError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setLoading(false)
   }
@@ -226,8 +215,8 @@ export default function Reports() {
           rows,
         })
       }
-    } catch {
-      setError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setLoading(false)
   }
@@ -283,8 +272,8 @@ export default function Reports() {
           `الفترة: من ${progStart} إلى ${progEnd}`,
         ])
       }
-    } catch {
-      setProgError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setProgError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setProgLoading(false)
   }
@@ -307,8 +296,8 @@ export default function Reports() {
           rows,
         })
       }
-    } catch {
-      setProgError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setProgError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
     }
     setProgLoading(false)
   }
@@ -353,8 +342,8 @@ export default function Reports() {
       setReceipts(list)
       if (list.length === 0) setReceiptsError("لا توجد وصولات دفع في هذه الفترة")
       return list
-    } catch {
-      setReceiptsError("حدث خطأ أثناء تحميل البيانات")
+    } catch (err) {
+      setReceiptsError(reportError("Reports", err, "حدث خطأ أثناء تحميل البيانات"))
       setReceipts(null)
       return []
     } finally {
@@ -411,8 +400,8 @@ export default function Reports() {
         receiptNo: p.receiptNo || "—",
         duplicateCount: nextCount,
       })
-    } catch {
-      setReceiptsError("تعذّرت إعادة الطباعة")
+    } catch (err) {
+      setReceiptsError(reportError("Reports", err, "تعذّرت إعادة الطباعة"))
     }
     setReprintingId("")
   }

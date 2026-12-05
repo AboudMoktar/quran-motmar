@@ -2,18 +2,9 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { collection, getDocs, query, where } from "firebase/firestore"
 import { db } from "../firebase"
-import { PAYMENT_ALERT_DAY } from "../config"
+import { PAYMENT_ALERT_DAY, LOW_ATTENDANCE_THRESHOLD } from "../config"
 import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled } from "../utils/finance"
-
-// Local-timezone-safe equivalent of `date.toISOString().slice(0, 10)` —
-// toISOString() converts to UTC first, which shifts the calendar day back
-// by one between local midnight and 1am in Tunisia (UTC+1).
-function toLocalISODate(d) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, "0")
-  const day = String(d.getDate()).padStart(2, "0")
-  return `${y}-${m}-${day}`
-}
+import { toLocalISODate, MONTH_LABELS } from "../utils/dates"
 
 // يحوّل رقم هاتف محلي (مثال: "20123456") إلى الصيغة الدولية التي يتطلبها
 // رابط wa.me (بدون "+" وبدون صفر في البداية، مع بادئة رمز البلد تونس 216) —
@@ -42,12 +33,6 @@ function openWhatsAppBroadcast(text) {
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank")
 }
 
-const LOW_ATTENDANCE_THRESHOLD = 70
-const MONTH_LABELS = {
-  "01": "جانفي", "02": "فيفري", "03": "مارس", "04": "أفريل",
-  "05": "ماي", "06": "جوان", "07": "جويلية", "08": "أوت",
-  "09": "سبتمبر", "10": "أكتوبر", "11": "نوفمبر", "12": "ديسمبر"
-}
 
 export default function Dashboard() {
   const [classes, setClasses] = useState([])
