@@ -22,6 +22,16 @@ async function hasAny(colName, field, value) {
 export async function blockersFor(item) {
   const reasons = []
   if (item.col === "students") {
+    // L'élève figure-t-il dans l'historique de présence ou de progression ?
+    // Le supprimer ferait perdre son nom dans ces historiques.
+    if (item.classId) {
+      for (const colName of ["attendance", "progress"]) {
+        const snap = await getDocs(query(collection(db, colName), where("classId", "==", item.classId)))
+        if (snap.docs.some((d) => item.id in (d.data().records || {}))) {
+          reasons.push(colName === "attendance" ? "له سجل حضور" : "له سجل تقدم قرآني")
+        }
+      }
+    }
     if (await hasAny("payments", "studentId", item.id)) reasons.push("له دفعات مسجّلة")
     if (await hasAny("exemptions", "studentId", item.id)) reasons.push("له إعفاءات مسجّلة")
     if (await hasAny("receipts", "studentId", item.id)) reasons.push("له وصولات مرقّمة")
@@ -64,7 +74,9 @@ export default function Trash() {
     if (purgedOnce.current || items.length === 0) return
     purgedOnce.current = true
     const run = async () => {
-      const expired = items.filter((i) => i.deletedAt && Date.now() - i.deletedAt > RETENTION_MS)
+      // Les élèves ne sont JAMAIS purgés automatiquement : leur nom fait partie de
+      // l'historique (présences, progression, reçus). Ils restent archivés ici.
+      const expired = items.filter((i) => i.col !== "students" && i.deletedAt && Date.now() - i.deletedAt > RETENTION_MS)
       let purged = 0
       const kept = {}
       for (const item of expired) {
@@ -111,7 +123,7 @@ export default function Trash() {
     <div>
       <h2 className="text-lg font-bold mb-2 text-gray-900 dark:text-white">المحذوفات</h2>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-        تُحذف العناصر نهائيًا بعد {RETENTION_DAYS} أيام، ما عدا الطلاب والأقسام المرتبطة بسجل مالي : تبقى مؤرشفة هنا ويمكن استعادتها.
+        تُحذف الأقسام وحسابات الفريق نهائيًا بعد {RETENTION_DAYS} أيام إن لم تكن مرتبطة بسجلات. أما الطلاب فيبقون مؤرشفين هنا دائمًا حفاظًا على سجلات الحضور والتقدم والدفعات، ويمكن استعادتهم.
       </p>
       {notice && <p className="text-xs text-emerald-700 dark:text-emerald-400 mb-3" role="status">{notice}</p>}
       {sorted.length === 0 && <p className="text-center text-gray-500 dark:text-gray-400 py-8">المحذوفات فارغة</p>}
@@ -129,7 +141,7 @@ export default function Trash() {
                   </p>
                 </div>
                 <span className="text-xs text-amber-600 dark:text-amber-400 shrink-0">
-                  {reasons ? "مؤرشف" : `${daysLeft} يوم متبقي`}
+                  {reasons || item.col === "students" ? "مؤرشف" : `${daysLeft} يوم متبقي`}
                 </span>
               </div>
               {reasons && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">محفوظ لأنه {reasons.join("، ")}.</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, query, where, doc, setDoc, getDocs, getDoc } from "firebase/firestore"
+import { collection, onSnapshot, query, where, doc, setDoc, getDocs, getDoc, limit } from "firebase/firestore"
 import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
@@ -83,10 +83,17 @@ export default function Progress() {
     setSaving(true)
     setMessage("")
     try {
+      // Le nom de chaque élève est enregistré avec son évaluation : l'historique
+      // reste lisible même si l'élève change de classe ou est supprimé plus tard.
+      const named = {}
+      Object.entries(records).forEach(([sid, rec]) => {
+        const st = students.find((x) => x.id === sid)
+        named[sid] = { ...rec, ...(st ? { name: st.name } : {}) }
+      })
       await setDoc(doc(db, "progress", `${classId}_${date}`), {
         classId,
         date,
-        records,
+        records: named,
       })
       setMessage("تم حفظ التقدم بنجاح")
     } catch (err) {
@@ -131,7 +138,14 @@ export default function Progress() {
         if (!isAdminLevel) { found[id] = null; continue }
         try {
           const snap = await getDoc(doc(db, "students", id))
-          found[id] = snap.exists() ? `${snap.data().name || "طالب"}${snap.data().deletedAt ? " (محذوف)" : " (قسم آخر)"}` : null
+          if (snap.exists()) {
+            found[id] = `${snap.data().name || "طالب"}${snap.data().deletedAt ? " (محذوف)" : " (قسم آخر)"}`
+            continue
+          }
+          // Élève supprimé définitivement : son nom figure encore sur ses reçus.
+          const rs = await getDocs(query(collection(db, "receipts"), where("studentId", "==", id), limit(1)))
+          const rname = rs.empty ? "" : rs.docs[0].data().studentName
+          found[id] = rname ? `${rname} (محذوف نهائيًا)` : null
         } catch {
           found[id] = null
         }
@@ -142,7 +156,13 @@ export default function Progress() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classHistory, students, isAdminLevel])
 
-  const studentName = (id) => students.find((s) => s.id === id)?.name || otherNames[id] || "طالب لم يعد في هذا القسم"
+  // Nom affiché : élève actuel de la classe, sinon nom enregistré avec
+  // l'évaluation, sinon nom retrouvé (autre classe, reçus), sinon mention claire.
+  const studentName = (id, rec) =>
+    students.find((s) => s.id === id)?.name
+    || (rec?.name ? `${rec.name} (لم يعد في القسم)` : "")
+    || otherNames[id]
+    || (isAdminLevel ? "طالب محذوف نهائيًا (الاسم غير متوفر)" : "طالب لم يعد في هذا القسم")
 
   return (
     <div>
@@ -310,7 +330,7 @@ export default function Progress() {
                     <div className="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700 space-y-2">
                       {Object.entries(entry.records || {}).map(([sid, rec]) => (
                         <div key={sid} className="text-xs">
-                          <p className="font-medium text-gray-700 dark:text-gray-300 mb-0.5">{studentName(sid)}</p>
+                          <p className="font-medium text-gray-700 dark:text-gray-300 mb-0.5">{studentName(sid, rec)}</p>
                           <p className="text-gray-500 dark:text-gray-400">
                             {rec.surah ? `${surahName(rec.surah)} (${progressPercent(rec.surah)}%)` : "بدون سورة"}
                             {rec.hifz ? ` — حفظ: ${rec.hifz}` : ""}
