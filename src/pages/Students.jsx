@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { collection, onSnapshot, addDoc, updateDoc, doc, query, where } from "firebase/firestore"
 import { subscribeWhereIn, classesQueryFor } from "../utils/scope"
-import * as XLSX from "xlsx"
 import { Search, Pencil, Phone, Upload, Download, X } from "lucide-react"
 import { db } from "../firebase"
 import FAB from "../components/FAB"
@@ -10,19 +9,10 @@ import FloatingInput from "../components/FloatingInput"
 import FloatingSelect from "../components/FloatingSelect"
 import { logActivity } from "../utils/activityLog"
 import { useAuth } from "../context/AuthContext"
-import { getCapacity } from "./Classes"
+import { getCapacity, calculateAge } from "../utils/students"
 import { toLocalISODate } from "../utils/dates"
-import { reportError } from "../utils/errors"
+import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
 
-export function calculateAge(birthDate) {
-  if (!birthDate) return null
-  const today = new Date()
-  const birth = new Date(birthDate)
-  let age = today.getFullYear() - birth.getFullYear()
-  const m = today.getMonth() - birth.getMonth()
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--
-  return age
-}
 
 const emptyForm = {
   fullName: "",
@@ -181,6 +171,7 @@ export default function Students() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
+    if (isOffline()) { setError(OFFLINE_WRITE_MESSAGE); return }
     if (!form.fullName.trim() || !form.birthDate || !form.classId) {
       setError("يرجى إدخال اسم الطالب وتاريخ الولادة واختيار القسم")
       return
@@ -257,7 +248,8 @@ export default function Students() {
     setImportOpen(true)
   }
 
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
+    const XLSX = await import("xlsx")
     const ws = XLSX.utils.json_to_sheet([
       {
         "الإسم و اللقب": "محمد بن علي",
@@ -280,8 +272,9 @@ export default function Students() {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = (evt) => {
+    reader.onload = async (evt) => {
       try {
+        const XLSX = await import("xlsx")
         const data = new Uint8Array(evt.target.result)
         const wb = XLSX.read(data, { type: "array", cellDates: true })
         const sheet = wb.Sheets[wb.SheetNames[0]]

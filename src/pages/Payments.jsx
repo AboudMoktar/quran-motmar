@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { collection, onSnapshot, query, where, addDoc, deleteDoc, doc, updateDoc } from "firebase/firestore"
 import { Search, ChevronDown, ChevronUp, Trash2, Printer, Zap } from "lucide-react"
 import { db } from "../firebase"
+import { isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { MONTHS, MONTH_LABELS, STATUS_LABELS, computeStudentMonth, monthLabel, getFeeSettings, feeForMonth, isBilled } from "../utils/finance"
@@ -190,6 +191,7 @@ export default function Payments() {
 
   const handleQuickPay = async (s, remaining) => {
     if (quickPayingId) return
+    if (isOffline()) { alert(OFFLINE_WRITE_MESSAGE); return }
     if (!confirm(`تسجيل دفعة كاملة بقيمة ${remaining} د.ت لـ ${s.name}؟`)) return
     setQuickPayingId(s.id)
     try {
@@ -203,6 +205,7 @@ export default function Payments() {
   const handleFormSubmit = async (e) => {
     e.preventDefault()
     setFormError("")
+    if (isOffline()) { setFormError(OFFLINE_WRITE_MESSAGE); return }
     const amount = Number(formAmount)
     if (!amount || amount <= 0) {
       setFormError("يرجى إدخال مبلغ صحيح")

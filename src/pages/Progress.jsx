@@ -5,7 +5,7 @@ import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { SURAHS, TAJWID_OPTIONS, HIFZ_OPTIONS, surahName, progressPercent } from "../utils/quran"
 import { toLocalISODate } from "../utils/dates"
-import { reportError } from "../utils/errors"
+import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
 
 export default function Progress() {
   const { user, isAdminLevel } = useAuth()
@@ -74,6 +74,7 @@ export default function Progress() {
   }
 
   const handleSave = async () => {
+    if (isOffline()) { setMessage(OFFLINE_WRITE_MESSAGE); return }
     setSaving(true)
     setMessage("")
     try {

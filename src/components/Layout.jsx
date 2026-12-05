@@ -4,6 +4,9 @@ import { LOGO_BASE64 } from "../assets/logo"
 import { ASSOCIATION_NAME, BRANCH_LABEL } from "../config"
 import { Sun, Moon } from "lucide-react"
 import BottomNav from "./BottomNav"
+import SyncStatus from "./SyncStatus"
+import CacheWarmup from "./CacheWarmup"
+import UpdatePrompt from "./UpdatePrompt"
 
 const ROLE_LABELS = { admin: "مدير", staff: "إداري", teacher: "معلم" }
 
@@ -26,6 +29,7 @@ export default function Layout({ children }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <SyncStatus />
             <button onClick={toggleTheme} className="bg-emerald-900 p-1.5 rounded-lg">
               {dark ? <Sun size={16} /> : <Moon size={16} />}
             </button>
@@ -42,6 +46,8 @@ export default function Layout({ children }) {
       <main className="p-4" style={{ paddingBottom: "calc(5rem + env(safe-area-inset-bottom, 0px))" }}>{children}</main>
 
       <BottomNav isAdminLevel={isAdminLevel} />
+      <CacheWarmup />
+      <UpdatePrompt />
     </div>
   )
 }

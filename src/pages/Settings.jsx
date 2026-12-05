@@ -10,11 +10,6 @@ import {
   isEncrypted, planRestore, applyRestore, serializeValue,
 } from "../utils/backup"
 
-// Compatibilité : tarif du mois en cours (utilisé par d'anciens écrans).
-export async function getMonthlyFee() {
-  return feeForMonth(await getFeeSettings(), currentMonthKey())
-}
-
 const PROJECT_ID = db.app.options.projectId
 
 const COLLECTION_LABELS = {

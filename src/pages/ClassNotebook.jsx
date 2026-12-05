@@ -15,7 +15,7 @@ import { logActivity } from "../utils/activityLog"
 import FAB from "../components/FAB"
 import BottomSheet from "../components/BottomSheet"
 import { toLocalISODate } from "../utils/dates"
-import { reportError } from "../utils/errors"
+import { reportError, isOffline, OFFLINE_WRITE_MESSAGE } from "../utils/errors"
 
 const DAYS_LABELS = {
   sun: "الأحد", mon: "الإثنين", tue: "الثلاثاء", wed: "الأربعاء",
@@ -120,6 +120,7 @@ export default function ClassNotebook() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError("")
+    if (isOffline()) { setError(OFFLINE_WRITE_MESSAGE); return }
 
     if (!date) {
       setError("يرجى اختيار التاريخ")

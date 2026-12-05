@@ -1,7 +1,9 @@
-import * as XLSX from "xlsx"
+// xlsx (≈ 400 Ko) n'est chargé qu'au moment d'un export, jamais au démarrage.
+const loadXLSX = () => import("xlsx")
 
-export function exportExcel(filename, rows, headerLines = []) {
+export async function exportExcel(filename, rows, headerLines = []) {
   if (!rows || rows.length === 0) return
+  const XLSX = await loadXLSX()
   const ws = headerLines.length > 0
     ? XLSX.utils.aoa_to_sheet(headerLines.map((l) => [l]))
     : XLSX.utils.json_to_sheet(rows)
@@ -16,7 +18,8 @@ export function exportExcel(filename, rows, headerLines = []) {
   XLSX.writeFile(wb, `${filename}.xlsx`)
 }
 
-export function exportExcelMultiSheet(filename, sheets) {
+export async function exportExcelMultiSheet(filename, sheets) {
+  const XLSX = await loadXLSX()
   const wb = XLSX.utils.book_new()
   wb.Workbook = { Views: [{ RTL: true }] }
 

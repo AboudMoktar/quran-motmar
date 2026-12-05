@@ -56,11 +56,10 @@ export default function Dashboard() {
   useEffect(() => {
     const load = async () => {
       const todayStr = toLocalISODate(new Date())
-      const [classesSnap, studentsSnap, teachersSnap, attendanceSnap, notebookSnap, paymentsSnap, exemptionsSnap, feeSettings] = await Promise.all([
+      const [classesSnap, studentsSnap, teachersSnap, notebookSnap, paymentsSnap, exemptionsSnap, feeSettings] = await Promise.all([
         getDocs(collection(db, "classes")),
         getDocs(collection(db, "students")),
         getDocs(query(collection(db, "users"), where("role", "==", "teacher"))),
-        getDocs(collection(db, "attendance")),
         getDocs(query(collection(db, "classNotebook"), where("date", "==", todayStr))),
         getDocs(query(collection(db, "payments"), where("month", "==", currentMonthKey))),
         getDocs(query(collection(db, "exemptions"), where("month", "==", currentMonthKey))),
@@ -69,7 +68,6 @@ export default function Dashboard() {
       setClasses(classesSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !c.deletedAt))
       setStudents(studentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.deletedAt))
       setTeachers(teachersSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !t.deletedAt))
-      setAttendance(attendanceSnap.docs.map((d) => d.data()))
       setNotebookToday(notebookSnap.docs.map((d) => d.data()))
       setPayments(paymentsSnap.docs.map((d) => d.data()))
       setExemptions(exemptionsSnap.docs.map((d) => d.data()))
@@ -78,6 +76,17 @@ export default function Dashboard() {
     }
     load()
   }, [])
+
+  // Présences : seulement la période affichée (et aujourd'hui), lue côté
+  // serveur par date — plus tout l'historique à chaque ouverture (AN-13).
+  useEffect(() => {
+    const todayStr = toLocalISODate(new Date())
+    const from = startDate < todayStr ? startDate : todayStr
+    const to = endDate > todayStr ? endDate : todayStr
+    getDocs(query(collection(db, "attendance"), where("date", ">=", from), where("date", "<=", to)))
+      .then((snap) => setAttendance(snap.docs.map((d) => d.data())))
+      .catch((err) => console.error("[Dashboard] présences", err))
+  }, [startDate, endDate])
 
   const toggleClass = (id) => {
     setOpenClasses((prev) => ({ ...prev, [id]: !prev[id] }))

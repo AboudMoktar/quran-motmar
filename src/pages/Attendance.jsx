@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react"
-import { collection, onSnapshot, query, where, doc, setDoc, getDocs, getDoc } from "firebase/firestore"
+import { collection, onSnapshot, query, where, doc, setDoc, getDocs, getDocFromServer } from "firebase/firestore"
+import { enqueueSheet, pendingFor, removeEntry, recordsSignature } from "../utils/offlineAttendance"
+import OfflineSyncPanel from "../components/OfflineSyncPanel"
 import { isFutureDate, todayISO, toLocalISODate } from "../utils/dates"
 import { db } from "../firebase"
 import { classesQueryFor } from "../utils/scope"
 import { useAuth } from "../context/AuthContext"
 import { scheduleLabel } from "./Classes"
-import { reportError } from "../utils/errors"
+import { reportError, isNetworkError } from "../utils/errors"
 
 
 export default function Attendance() {
@@ -18,6 +20,7 @@ export default function Attendance() {
   const [records, setRecords] = useState({})
   const [saved, setSaved] = useState(null) // feuille telle qu'enregistrée (JSON) ou null
   const [savedRecords, setSavedRecords] = useState({})
+  const [pendingLocal, setPendingLocal] = useState(null) // feuille en attente d'envoi
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState("")
   const [historyStudentId, setHistoryStudentId] = useState("")
@@ -51,12 +54,15 @@ export default function Attendance() {
         query(collection(db, "attendance"), where("classId", "==", classId), where("date", "==", date))
       )
       const existing = snap.empty ? null : snap.docs[0].data()
-      setSaved(existing ? JSON.stringify(existing.records || {}) : null)
+      setSaved(existing ? recordsSignature(existing.records || {}) : null)
       setSavedRecords(existing?.records || {})
-      setRecords({ ...(existing?.records || {}) })
+      // Feuille saisie hors ligne et pas encore envoyée : on l'affiche.
+      const pending = user ? pendingFor(user.uid, classId, date) : null
+      setPendingLocal(pending)
+      setRecords({ ...(pending ? pending.records : existing?.records || {}) })
     }
     load()
-  }, [classId, date])
+  }, [classId, date, user])
 
   useEffect(() => {
     if (students.length === 0) return
@@ -73,19 +79,56 @@ export default function Attendance() {
     setRecords((prev) => ({ ...prev, [studentId]: !prev[studentId] }))
   }
 
+  // Feuille complète : élèves actuels + marques d'origine des anciens élèves.
+  const buildRecords = (base) => {
+    const full = { ...(base || {}) }
+    students.forEach((s) => {
+      full[s.id] = !!records[s.id]
+    })
+    return full
+  }
+
+  // Sans réseau : enregistrement sur le téléphone, envoi automatique plus tard.
+  const saveOffline = () => {
+    const entry = enqueueSheet({
+      uid: user.uid,
+      classId,
+      className: classes.find((c) => c.id === classId)?.name || "",
+      date,
+      records: buildRecords(savedRecords),
+      baseRecords: saved === null ? null : savedRecords,
+    })
+    setPendingLocal(entry)
+    setMessage("لا يوجد اتصال : حُفظت ورقة الحضور على الهاتف وستُرسل تلقائيًا عند عودة الاتصال.")
+  }
+
   const handleSave = async () => {
     setMessage("")
     if (isFutureDate(date)) {
       setMessage("لا يمكن تسجيل الحضور لتاريخ لم يأتِ بعد.")
       return
     }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      saveOffline()
+      return
+    }
     setSaving(true)
     try {
-      // Relecture juste avant d'écrire : la feuille a-t-elle changé entre-temps
-      // (autre téléphone) ? On ne l'écrase jamais sans confirmation.
+      // Relecture SUR LE SERVEUR juste avant d'écrire : la feuille a-t-elle changé
+      // entre-temps (autre téléphone) ? On ne l'écrase jamais sans confirmation.
       const ref = doc(db, "attendance", `${classId}_${date}`)
-      const latest = await getDoc(ref)
-      const latestJson = latest.exists() ? JSON.stringify(latest.data().records || {}) : null
+      let latest
+      try {
+        latest = await getDocFromServer(ref)
+      } catch (err) {
+        if (isNetworkError(err)) {
+          saveOffline()
+          setSaving(false)
+          return
+        }
+        throw err
+      }
+      const latestJson = latest.exists() ? recordsSignature(latest.data().records || {}) : null
       if (latestJson !== null && latestJson !== saved) {
         if (!confirm("تم تعديل ورقة الحضور لهذا اليوم من جهاز آخر بعد فتحها. هل تريد استبدالها بما أدخلته؟")) {
           setSaving(false)
@@ -97,18 +140,18 @@ export default function Attendance() {
       }
       // Conserver l'historique : les élèves qui ne sont plus dans la classe gardent
       // leur marque d'origine sur cette feuille.
-      const base = latest.exists() ? latest.data().records || {} : savedRecords
-      const fullRecords = { ...base }
-      students.forEach((s) => {
-        fullRecords[s.id] = !!records[s.id]
-      })
+      const fullRecords = buildRecords(latest.exists() ? latest.data().records || {} : savedRecords)
       await setDoc(ref, {
         classId,
         date,
         records: fullRecords,
       })
-      setSaved(JSON.stringify(fullRecords))
+      setSaved(recordsSignature(fullRecords))
       setSavedRecords(fullRecords)
+      if (pendingLocal) {
+        removeEntry(pendingLocal.key)
+        setPendingLocal(null)
+      }
       setMessage("تم حفظ الحضور بنجاح")
     } catch (err) {
       setMessage(reportError("Attendance", err, "حدث خطأ أثناء الحفظ"))
@@ -142,6 +185,12 @@ export default function Attendance() {
   return (
     <div>
       <h2 className="text-lg font-bold mb-4 text-gray-900 dark:text-white">الحضور</h2>
+      <OfflineSyncPanel />
+      {pendingLocal && (
+        <p className="mb-3 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200" role="status">
+          ورقة هذا اليوم محفوظة على الهاتف ولم تُرسل بعد.
+        </p>
+      )}
 
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 mb-6 space-y-3">
         <select

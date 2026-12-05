@@ -38,3 +38,12 @@ export function isChunkLoadError(err) {
   const msg = String(err?.message || "")
   return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)
 }
+
+// Hors ligne, seules les présences sont enregistrées sur le téléphone. Les autres
+// modifications sont refusées tant que le réseau n'est pas revenu, pour qu'aucune
+// écriture différée n'écrase plus tard les données d'un autre utilisateur.
+export const OFFLINE_WRITE_MESSAGE = "لا يوجد اتصال بالإنترنت. في وضع عدم الاتصال يمكن تسجيل الحضور فقط؛ أعد المحاولة عند عودة الاتصال."
+
+export function isOffline() {
+  return typeof navigator !== "undefined" && navigator.onLine === false
+}

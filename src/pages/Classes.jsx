@@ -8,6 +8,7 @@ import FloatingInput from "../components/FloatingInput"
 import FloatingSelect from "../components/FloatingSelect"
 import { logActivity } from "../utils/activityLog"
 import { reportError } from "../utils/errors"
+import { getCapacity, DEFAULT_CAPACITY } from "../utils/students"
 
 const DAYS = [
   { key: "sun", label: "الأحد" },
@@ -20,17 +21,9 @@ const DAYS = [
 ]
 const DAY_KEYS_BY_INDEX = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
-const DEFAULT_CAPACITY = 20
 
 const emptyForm = { name: "", level: "", teacherId: "", schedule: [], capacity: String(DEFAULT_CAPACITY) }
 
-// السعة القصوى لهذا القسم (عدد الطلاب) — حقل اختياري لكل قسم؛ الأقسام
-// القديمة التي لا تملك هذا الحقل بعد تأخذ القيمة الافتراضية 20 دون أي
-// ترحيل يدوي للبيانات.
-export function getCapacity(c) {
-  const n = Number(c?.capacity)
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_CAPACITY
-}
 
 // ---------------------------------------------------------------------------
 // "الجدول الزمني" (schedule) — مصفوفة {day, timeFrom, timeTo}، توقيت مستقل

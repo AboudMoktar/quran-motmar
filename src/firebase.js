@@ -1,6 +1,6 @@
 import { initializeApp, getApps } from "firebase/app"
 import { getAuth } from "firebase/auth"
-import { getFirestore } from "firebase/firestore"
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore"
 
 const firebaseConfig = {
   apiKey: "AIzaSyCUou8SgBMCY-EE5_BES2PfsZo09Y-XEqo",
@@ -13,7 +13,20 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
-export const db = getFirestore(app)
+// Cache local persistant (IndexedDB) : les écrans déjà consultés restent
+// lisibles sans réseau, et les données se mettent à jour au retour du réseau.
+// Repli sur le cache mémoire si IndexedDB est indisponible (navigation privée).
+function createDb() {
+  try {
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    })
+  } catch (err) {
+    console.warn("Cache Firestore persistant indisponible, cache mémoire utilisé", err)
+    return getFirestore(app)
+  }
+}
+export const db = createDb()
 
 const secondaryApp = getApps().find((a) => a.name === "Secondary")
   || initializeApp(firebaseConfig, "Secondary")

@@ -288,7 +288,7 @@ export default function Messages() {
     try {
       const [studentsSnap, attendanceSnap] = await Promise.all([
         getDocs(collection(db, "students")),
-        getDocs(collection(db, "attendance")),
+        getDocs(query(collection(db, "attendance"), where("date", ">=", absenceFrom), where("date", "<=", absenceTo))),
       ])
       const students = studentsSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
