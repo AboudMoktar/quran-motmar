@@ -227,13 +227,13 @@ export default function Classes() {
           placeholder="بحث عن قسم..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg pr-10 pl-3 py-2 text-sm dark:bg-gray-800 dark:text-white"
+          className="field min-h-[44px] pr-10 pl-3"
         />
       </div>
 
       <div className="space-y-2">
         {filteredClasses.map((c) => (
-          <div key={c.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3 flex items-center justify-between">
+          <div key={c.id} className="card p-3 flex items-center justify-between">
             <div>
               <p className="font-medium text-sm text-gray-900 dark:text-gray-100">{c.name}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400">{c.level} - {c.teacherName}</p>
@@ -264,7 +264,7 @@ export default function Classes() {
         onClose={() => setSheetOpen(false)}
         title={editingId ? "تعديل القسم" : "إضافة قسم"}
         footer={
-          <button type="submit" form="class-form" className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium">
+          <button type="submit" form="class-form" className="btn-primary w-full min-h-[44px]">
             {editingId ? "حفظ التعديلات" : "إضافة قسم"}
           </button>
         }
@@ -330,7 +330,7 @@ export default function Classes() {
                           type="time"
                           value={entry.timeFrom}
                           onChange={(e) => updateScheduleTime(d.key, "timeFrom", e.target.value)}
-                          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+                          className="field min-h-[44px]"
                         />
                       </div>
                       <div className="flex-1">
@@ -339,7 +339,7 @@ export default function Classes() {
                           type="time"
                           value={entry.timeTo}
                           onChange={(e) => updateScheduleTime(d.key, "timeTo", e.target.value)}
-                          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+                          className="field min-h-[44px]"
                         />
                       </div>
                     </div>

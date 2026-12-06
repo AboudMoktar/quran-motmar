@@ -431,7 +431,7 @@ export default function Students() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-bold text-gray-900 dark:text-white">الطلاب</h2>
+        <h2 className="page-title mb-0">الطلاب</h2>
         {isAdminLevel && (
           <button
             onClick={openImport}
@@ -449,7 +449,7 @@ export default function Students() {
           placeholder="بحث عن طالب..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg pr-10 pl-3 py-2 text-sm dark:bg-gray-800 dark:text-white"
+          className="field min-h-[44px] pr-10 pl-3"
         />
       </div>
 
@@ -457,7 +457,7 @@ export default function Students() {
         {filteredStudents.map((s) => {
           const age = calculateAge(s.birthDate)
           return (
-            <div key={s.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+            <div key={s.id} className="card p-3">
               <div className="flex items-start gap-3 mb-2">
                 <div className="w-10 h-10 rounded-full bg-emerald-700 text-white flex items-center justify-center font-bold text-sm shrink-0">
                   {(s.firstName || s.name || "?").charAt(0)}
@@ -519,7 +519,7 @@ export default function Students() {
         onClose={() => setSheetOpen(false)}
         title={editingId ? "تعديل بيانات الطالب" : "إضافة طالب"}
         footer={
-          <button type="submit" form="student-form" className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium">
+          <button type="submit" form="student-form" className="btn-primary w-full min-h-[44px]">
             {editingId ? "حفظ التعديلات" : "إضافة طالب"}
           </button>
         }
@@ -535,7 +535,7 @@ export default function Students() {
             type="date"
             value={form.birthDate}
             onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px]"
           />
           {form.birthDate && (
             <p className="text-xs text-emerald-700 dark:text-emerald-400">السن: {calculateAge(form.birthDate)} سنة</p>
@@ -576,7 +576,7 @@ export default function Students() {
             type="date"
             value={form.enrollDate}
             onChange={(e) => setForm({ ...form, enrollDate: e.target.value })}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px]"
           />
           <p className="text-xs text-gray-500 dark:text-gray-400">حالة الطالب</p>
           <div className="flex gap-2">
@@ -612,7 +612,7 @@ export default function Students() {
             <button
               onClick={handleConfirmImport}
               disabled={importing}
-              className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60"
+              className="btn-primary w-full min-h-[44px] disabled:opacity-60"
             >
               {importing ? "جارٍ الاستيراد..." : `تأكيد استيراد ${importRows.length} طالب`}
             </button>
@@ -642,7 +642,7 @@ export default function Students() {
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-2 bg-emerald-700 text-white rounded-lg py-2 text-sm"
+                className="w-full flex items-center justify-center gap-2 btn-primary min-h-[44px]"
               >
                 <Upload size={14} />
                 اختيار ملف Excel

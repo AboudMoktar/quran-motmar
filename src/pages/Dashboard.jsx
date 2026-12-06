@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { collection, getDocs, query, where } from "firebase/firestore"
@@ -7,6 +8,9 @@ import { PAYMENT_ALERT_DAY, LOW_ATTENDANCE_THRESHOLD } from "../config"
 import { getFeeSettings, feeForMonth, computeStudentMonth, isBilled, recoveryRate } from "../utils/finance"
 import { Kpi, BarChart, StackedBar } from "../components/Charts"
 import { Users, GraduationCap, CalendarCheck, Bell, Wallet } from "lucide-react"
+import { LOGO_URL } from "../assets/logo"
+import { useAuth } from "../context/AuthContext"
+import { ClipboardCheck, BookOpen, CreditCard, FileText } from "lucide-react"
 import { daysAgo, toLocalISODate, MONTH_LABELS } from "../utils/dates"
 
 // يحوّل رقم هاتف محلي (مثال: "20123456") إلى الصيغة الدولية التي يتطلبها
@@ -36,6 +40,49 @@ function openWhatsAppBroadcast(text) {
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank")
 }
 
+
+// Carte d'accueil : logo officiel, salutation, date grégorienne et hégirienne,
+// raccourcis vers les actions les plus fréquentes.
+const QUICK_ACTIONS = [
+  { to: "/attendance", label: "الحضور", icon: ClipboardCheck },
+  { to: "/progress", label: "التقدم", icon: BookOpen },
+  { to: "/payments", label: "الاشتراكات", icon: CreditCard },
+  { to: "/reports", label: "التقارير", icon: FileText },
+]
+
+function formatDate(date, calendar) {
+  try {
+    return new Intl.DateTimeFormat(`ar-TN-u-ca-${calendar}-nu-latn`, { weekday: calendar === "gregory" ? "long" : undefined, day: "numeric", month: "long", year: "numeric" }).format(date)
+  } catch {
+    return ""
+  }
+}
+
+function WelcomeCard() {
+  const { name } = useAuth()
+  const now = new Date()
+  const hijri = formatDate(now, "islamic-umalqura")
+  return (
+    <section className="mb-5 overflow-hidden rounded-3xl bg-emerald-800 text-white shadow-lift dark:bg-deep-900" aria-label="ترحيب">
+      <div className="flex items-center gap-4 p-5">
+        <img src={LOGO_URL} alt="" className="h-16 w-16 shrink-0 rounded-2xl bg-white object-contain p-1" />
+        <div className="min-w-0">
+          <p className="text-xs text-emerald-100">السلام عليكم</p>
+          <h2 className="truncate text-lg font-bold">{name || "مرحبًا"}</h2>
+          <p className="mt-0.5 text-xs text-gold-400">{formatDate(now, "gregory")}{hijri ? ` · ${hijri}` : ""}</p>
+        </div>
+      </div>
+      <nav aria-label="إجراءات سريعة" className="grid grid-cols-4 gap-px border-t border-white/10 bg-white/10">
+        {QUICK_ACTIONS.map(({ to, label, icon: Icon }) => (
+          <Link key={to} to={to} className="flex flex-col items-center gap-1 bg-emerald-800 py-3 text-[11px] font-medium transition hover:bg-emerald-700 dark:bg-deep-900 dark:hover:bg-deep-800">
+            <Icon size={19} aria-hidden="true" className="text-gold-400" />
+            {label}
+          </Link>
+        ))}
+      </nav>
+    </section>
+  )
+}
 
 export default function Dashboard() {
   const [classes, setClasses] = useState([])
@@ -307,12 +354,12 @@ export default function Dashboard() {
   const trendAvg = trendDays.length ? Math.round(trendDays.reduce((s, t) => s + t.value, 0) / trendDays.length) : null
 
   if (loading) {
-    return <div className="text-center py-10 text-gray-500 dark:text-gray-400">جارٍ التحميل...</div>
+    return <LoadingState />
   }
 
   return (
     <div>
-      <h2 className="page-title">لوحة التحكم</h2>
+      <WelcomeCard />
 
       {loadError && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
@@ -413,7 +460,7 @@ export default function Dashboard() {
                 {entry.teacher?.phone ? (
                   <button
                     onClick={() => openWhatsAppTo(entry.teacher.phone, teacherReminderMessage(entry))}
-                    className="w-full bg-emerald-600 dark:bg-emerald-700 text-white rounded-lg py-1.5 text-xs font-medium"
+                    className="w-full bg-emerald-600 dark:btn-primary px-2 py-1.5 text-xs font-medium"
                   >
                     إرسال تذكير عبر واتساب مباشرة لهذا الأستاذ
                   </button>
@@ -427,7 +474,7 @@ export default function Dashboard() {
           </div>
           <button
             onClick={() => openWhatsAppBroadcast(notebookReminderMessage())}
-            className="w-full bg-gray-700 dark:bg-gray-600 text-white rounded-lg py-2 text-sm font-medium mt-3"
+            className="btn-plum w-full min-h-[44px] mt-3"
           >
             أو إرسال تذكير جماعي عبر واتساب (لمن لا يوجد رقمه)
           </button>
@@ -438,19 +485,19 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-2 gap-3 mb-4">
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
+        <div className="card text-center border-t-4 border-t-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{activeStudentsCount}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">الطلاب النشطون</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
+        <div className="card text-center border-t-4 border-t-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{classes.length}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">عدد الأقسام</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
+        <div className="card text-center border-t-4 border-t-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">{teachers.length}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">عدد المعلمين</p>
         </div>
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 text-center border-t-4 border-gold-500">
+        <div className="card text-center border-t-4 border-t-gold-500">
           <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
             {todayRate === null ? "-" : `${todayRate}%`}
           </p>
@@ -459,7 +506,7 @@ export default function Dashboard() {
       </div>
 
       {todayMarks.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 flex justify-around text-center">
+        <div className="card mb-4 flex justify-around text-center">
           <div>
             <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{todayPresent}</p>
             <p className="text-xs text-gray-500 dark:text-gray-400">حاضر اليوم</p>
@@ -471,20 +518,20 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
+      <div className="card mb-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">إحصائيات فترة محددة</p>
         <div className="flex gap-2 mb-3">
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
         </div>
         {periodMarks.length === 0 ? (
@@ -507,7 +554,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
+      <div className="card mb-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">الأقسام</p>
         <div className="space-y-2">
           {classes.map((c) => {
@@ -546,7 +593,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4">
+      <div className="card mb-4">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">المعلمون</p>
         <div className="space-y-2">
           {teachers.map((t) => {
@@ -571,7 +618,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4">
+      <div className="card">
         <p className="font-medium text-sm mb-3 text-gray-900 dark:text-gray-100">
           تنبيه: طلاب بنسبة حضور منخفضة (أقل من {LOW_ATTENDANCE_THRESHOLD}%)
         </p>

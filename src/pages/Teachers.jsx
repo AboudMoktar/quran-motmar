@@ -133,13 +133,13 @@ export default function Teachers() {
           placeholder="بحث..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg pr-10 pl-3 py-2 text-sm dark:bg-gray-800 dark:text-white"
+          className="field min-h-[44px] pr-10 pl-3"
         />
       </div>
 
       <div className="space-y-2">
         {filteredMembers.map((m) => (
-          <div key={m.id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+          <div key={m.id} className="card p-3">
             <div className="flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export default function Teachers() {
             type="submit"
             form="member-form"
             disabled={loading}
-            className="w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60"
+            className="btn-primary w-full min-h-[44px] disabled:opacity-60"
           >
             {loading ? "جارٍ الحفظ..." : editingId ? "حفظ التعديلات" : "إضافة"}
           </button>

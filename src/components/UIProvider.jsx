@@ -28,7 +28,7 @@ const TOAST_STYLES = {
   success: { icon: CheckCircle2, cls: "bg-emerald-700 text-white" },
   error: { icon: XCircle, cls: "bg-red-700 text-white" },
   warning: { icon: AlertTriangle, cls: "bg-amber-600 text-white" },
-  info: { icon: Info, cls: "bg-gray-800 text-white dark:bg-gray-700" },
+  info: { icon: Info, cls: "bg-plum-700 text-white dark:bg-plum-600" },
 }
 
 export default function UIProvider({ children }) {

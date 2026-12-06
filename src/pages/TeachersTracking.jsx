@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { collection, onSnapshot, query, where } from "firebase/firestore"
@@ -83,13 +84,13 @@ export default function TeachersTracking() {
 
   return (
     <div>
-      <h2 className="page-title">👨‍🏫 متابعة الأساتذة</h2>
+      <h2 className="page-title">متابعة الأساتذة</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
+      <div className="card mb-6">
         <select
           value={teacherId}
           onChange={(e) => setTeacherId(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر الأستاذ</option>
           {teachers.map((t) => (
@@ -99,12 +100,12 @@ export default function TeachersTracking() {
       </div>
 
       {teacherId && loading && (
-        <p className="text-gray-400 dark:text-gray-500 text-sm text-center py-4">جارٍ التحميل...</p>
+        <LoadingState />
       )}
 
       {teacherId && !loading && (
         <>
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-2">
+          <div className="card mb-6 space-y-2">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
               الأستاذ {selectedTeacher?.name}
             </p>
@@ -148,7 +149,7 @@ export default function TeachersTracking() {
             {sessions.map((session) => {
               const key = `${session.classId}_${session.date}`
               return (
-                <div key={key} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+                <div key={key} className="card p-3">
                   <button
                     onClick={() => toggleKey(key)}
                     className="w-full flex items-center justify-between"

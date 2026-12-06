@@ -16,8 +16,8 @@ const esc = escapeHtml
 
 function headerHtml() {
   return `
-    <div style="display:flex; align-items:center; gap:12px; border-bottom: 2px solid #047857; padding-bottom: 12px; margin-bottom: 16px;">
-      <img src="${LOGO_BASE64}" style="width:60px; height:60px; object-fit:contain;" />
+    <div style="display:flex; align-items:center; gap:12px; border-bottom: 2px solid #1f645d; padding-bottom: 12px; margin-bottom: 16px;">
+      <img src="${LOGO_BASE64}" style="width:72px; height:72px; object-fit:contain;" alt="" />
       <div>
         <div style="font-weight:bold; font-size:16px;">${ASSOCIATION_NAME}</div>
         <div style="font-size:12px; color:#555;">${BRANCH_LABEL}</div>
@@ -39,10 +39,19 @@ const baseStyle = `
   <style>
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { border: 1px solid #ccc; padding: 5px 6px; text-align: center; }
-    th { background: #f0fdf4; }
+    th { background: #eff8f6; }
     .section { page-break-inside: avoid; margin-bottom: 24px; }
   </style>
 `
+
+// Attend le chargement des images (logo officiel) avant d'ouvrir l'impression,
+// avec un plafond d'1,5 s pour ne jamais bloquer l'utilisateur.
+function printWhenReady(root) {
+  const pending = [...root.querySelectorAll("img")].filter((img) => !img.complete)
+  const loaded = Promise.all(pending.map((img) => new Promise((res) => { img.onload = img.onerror = res })))
+  const timeout = new Promise((res) => setTimeout(res, 1500))
+  Promise.race([loaded, timeout]).then(() => setTimeout(() => window.print(), 50))
+}
 
 export function printReport({ title, subtitleLines, rows }) {
   const root = document.getElementById("print-root")
@@ -62,7 +71,7 @@ export function printReport({ title, subtitleLines, rows }) {
       ${tableHtml(rows)}
     </div>
   `
-  setTimeout(() => window.print(), 100)
+  printWhenReady(root)
 }
 
 export function printMultiSection({ title, sections }) {
@@ -74,7 +83,7 @@ export function printMultiSection({ title, sections }) {
     .map(
       (s) => `
         <div class="section">
-          <h3 style="margin:0 0 6px 0; color:#047857;">${esc(s.heading)}</h3>
+          <h3 style="margin:0 0 6px 0; color:#1f645d;">${esc(s.heading)}</h3>
           ${(s.subtitleLines || [])
             .map((l) => `<p style="margin:0 0 4px 0; font-size:12px; color:#555;">${esc(l)}</p>`)
             .join("")}
@@ -93,7 +102,7 @@ export function printMultiSection({ title, sections }) {
       ${sectionsHtml}
     </div>
   `
-  setTimeout(() => window.print(), 100)
+  printWhenReady(root)
 }
 
 function receiptRow(label, value) {
@@ -116,13 +125,13 @@ export function printReceipt({ studentName, className, monthText, amount, date, 
     <style>
       @page { size: A5; margin: 10mm; }
       .rc { direction: rtl; font-family: 'Tajawal', 'Segoe UI', sans-serif; color: #1b1d21; }
-      .rc-card { max-width: 480px; margin: 0 auto; border: 1.5px solid #047857; border-radius: 14px; padding: 22px 24px; position: relative; }
-      .rc-card::before { content: ""; position: absolute; inset: 5px; border: 1px solid #d8b74f; border-radius: 10px; pointer-events: none; }
-      .rc-title { text-align: center; color: #064e3b; font-size: 20px; font-weight: 700; margin: 6px 0 2px; letter-spacing: .5px; }
+      .rc-card { max-width: 480px; margin: 0 auto; border: 1.5px solid #1f645d; border-radius: 14px; padding: 22px 24px; position: relative; }
+      .rc-card::before { content: ""; position: absolute; inset: 5px; border: 1px solid #d6b65c; border-radius: 10px; pointer-events: none; }
+      .rc-title { text-align: center; color: #12403b; font-size: 20px; font-weight: 700; margin: 6px 0 2px; letter-spacing: .5px; }
       .rc-no { text-align: center; font-size: 12px; color: #6b6a66; margin: 0 0 14px; }
-      .rc-no b { color: #064e3b; font-size: 14px; }
+      .rc-no b { color: #12403b; font-size: 14px; }
       .rc-amount { text-align: center; margin: 12px 0 14px; }
-      .rc-amount span { display: inline-block; border: 1.5px solid #d8b74f; background: #fbf6e6; color: #064e3b; border-radius: 12px; padding: 8px 22px; font-size: 22px; font-weight: 700; }
+      .rc-amount span { display: inline-block; border: 1.5px solid #d6b65c; background: #fbf7ec; color: #12403b; border-radius: 12px; padding: 8px 22px; font-size: 22px; font-weight: 700; }
       .rc-sign { display: flex; justify-content: space-between; margin-top: 44px; font-size: 12px; }
       .rc-sign div { width: 42%; text-align: center; border-top: 1px solid #57565a; padding-top: 4px; }
       .rc-foot { text-align: center; font-size: 10px; color: #9d9a93; margin-top: 16px; }
@@ -145,7 +154,7 @@ export function printReceipt({ studentName, className, monthText, amount, date, 
       </div>
     </div>
   `
-  setTimeout(() => window.print(), 100)
+  printWhenReady(root)
 }
 
 function miniReceiptRow(label, value, valueHtml) {
@@ -173,19 +182,19 @@ export function printReceiptsGrid({ monthText, receipts }) {
   const cardHtml = (r) => {
     const isPaid = !!r.paidDate
     const dateValue = isPaid
-      ? `<span style="color:#047857;">${esc(r.paidDate)} ✓</span>`
+      ? `<span style="color:#1f645d;">${esc(r.paidDate)} ✓</span>`
       : "............."
     return `
-    <div style="border:1.5px dashed #047857; border-radius:6px; padding:7px 9px; display:flex; flex-direction:column; justify-content:space-between; height:100%; box-sizing:border-box; overflow:hidden;">
+    <div style="border:1.5px dashed #1f645d; border-radius:6px; padding:7px 9px; display:flex; flex-direction:column; justify-content:space-between; height:100%; box-sizing:border-box; overflow:hidden;">
       <div>
-        <div style="display:flex; align-items:center; gap:4px; border-bottom:1px solid #047857; padding-bottom:2px; margin-bottom:3px;">
+        <div style="display:flex; align-items:center; gap:4px; border-bottom:1px solid #1f645d; padding-bottom:2px; margin-bottom:3px;">
           <img src="${LOGO_BASE64}" style="width:20px; height:20px; object-fit:contain; flex-shrink:0;" />
           <div style="font-size:7.5px; line-height:1.15; overflow:hidden;">
             <div style="font-weight:bold;">${ASSOCIATION_NAME}</div>
             <div style="color:#555;">${BRANCH_LABEL}</div>
           </div>
         </div>
-        <p style="text-align:center; font-weight:bold; color:#047857; margin:0 0 1px 0; font-size:11.5px;">وصل دفع اشتراك — ${esc(r.monthText || monthText)}</p>
+        <p style="text-align:center; font-weight:bold; color:#1f645d; margin:0 0 1px 0; font-size:11.5px;">وصل دفع اشتراك — ${esc(r.monthText || monthText)}</p>
         <p style="text-align:center; font-size:8.5px; color:#888; margin:0 0 3px 0;">رقم الوصل: ${esc(r.receiptNo)}${r.isCopy ? ` <span style="color:#b91c1c; font-weight:bold;">— COPIE</span>` : ""}</p>
         ${miniReceiptRow("اسم الطالب", r.studentName)}
         ${miniReceiptRow("القسم", r.className || "-")}
@@ -222,5 +231,5 @@ export function printReceiptsGrid({ monthText, receipts }) {
       ${pagesHtml}
     </div>
   `
-  setTimeout(() => window.print(), 100)
+  printWhenReady(root)
 }

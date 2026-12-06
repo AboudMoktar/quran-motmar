@@ -457,48 +457,48 @@ export default function Reports() {
     <div>
       <h2 className="page-title">التقارير</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card mb-4 space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قائمة الأقسام</p>
         <div className="flex gap-2">
           <button
             onClick={() => exportExcel("classes", classRows())}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm"
+            className="btn-primary flex-1 min-h-[44px]"
           >
             Excel
           </button>
           <button
             onClick={() => printReport({ title: "قائمة الأقسام", rows: classRows() })}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             PDF / طباعة
           </button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card mb-4 space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قائمة الطلاب (كل الطلاب)</p>
         <div className="flex gap-2">
           <button
             onClick={() => exportExcel("students", studentRows())}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm"
+            className="btn-primary flex-1 min-h-[44px]"
           >
             Excel
           </button>
           <button
             onClick={() => printReport({ title: "قائمة الطلاب", rows: studentRows() })}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             PDF / طباعة
           </button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card mb-4 space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قوائم الطلاب حسب الأقسام</p>
         <select
           value={byClassSelection}
           onChange={(e) => setByClassSelection(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="all">جميع الأقسام</option>
           {classes.map((c) => (
@@ -508,25 +508,25 @@ export default function Reports() {
         <div className="flex gap-2">
           <button
             onClick={handleStudentsByClassExcel}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm"
+            className="btn-primary flex-1 min-h-[44px]"
           >
             Excel
           </button>
           <button
             onClick={handleStudentsByClassPrint}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             PDF / طباعة
           </button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card mb-4 space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">سجل الحضور</p>
         <select
           value={attClassId}
           onChange={(e) => setAttClassId(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -538,13 +538,13 @@ export default function Reports() {
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
         </div>
         {error && <p className="text-red-600 dark:text-red-400 text-xs">{error}</p>}
@@ -552,26 +552,26 @@ export default function Reports() {
           <button
             onClick={handleAttendanceExcel}
             disabled={!attClassId || loading}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-primary flex-1 min-h-[44px] disabled:opacity-60"
           >
             {loading ? "..." : "Excel"}
           </button>
           <button
             onClick={handleAttendancePrint}
             disabled={!attClassId || loading}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-plum flex-1 min-h-[44px] disabled:opacity-60"
           >
             {loading ? "..." : "PDF / طباعة"}
           </button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">سجل التقدم القرآني</p>
         <select
           value={progClassId}
           onChange={(e) => setProgClassId(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -583,13 +583,13 @@ export default function Reports() {
             type="date"
             value={progStart}
             onChange={(e) => setProgStart(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
           <input
             type="date"
             value={progEnd}
             onChange={(e) => setProgEnd(e.target.value)}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
         </div>
         {progError && <p className="text-red-600 dark:text-red-400 text-xs">{progError}</p>}
@@ -597,21 +597,21 @@ export default function Reports() {
           <button
             onClick={handleProgressExcel}
             disabled={!progClassId || progLoading}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-primary flex-1 min-h-[44px] disabled:opacity-60"
           >
             {progLoading ? "..." : "Excel"}
           </button>
           <button
             onClick={handleProgressPrint}
             disabled={!progClassId || progLoading}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-plum flex-1 min-h-[44px] disabled:opacity-60"
           >
             {progLoading ? "..." : "PDF / طباعة"}
           </button>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mt-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card mt-4 space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">سجل وصولات الدفع (جاهز للطباعة)</p>
         <p className="text-xs text-gray-500 dark:text-gray-400">
           يعرض فقط الطلاب الذين دفعوا فعلاً بين التاريخين (حسب تاريخ الدفع الحقيقي)، كل شهر مدفوع بوصله الخاص وبرقمه الدائم. لا يُصدر أي وصل لطالب لم يدفع.
@@ -619,7 +619,7 @@ export default function Reports() {
         <select
           value={receiptsClassId}
           onChange={(e) => { setReceiptsClassId(e.target.value); setReceipts(null); setReceiptsError("") }}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="all">كل الأقسام</option>
           {classes.map((c) => (
@@ -631,13 +631,13 @@ export default function Reports() {
             type="date"
             value={receiptsFrom}
             onChange={(e) => { setReceiptsFrom(e.target.value); setReceipts(null); setReceiptsError("") }}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
           <input
             type="date"
             value={receiptsTo}
             onChange={(e) => { setReceiptsTo(e.target.value); setReceipts(null); setReceiptsError("") }}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
         </div>
         {receiptsError && <p className="text-red-600 dark:text-red-400 text-xs">{receiptsError}</p>}
@@ -652,14 +652,14 @@ export default function Reports() {
           <button
             onClick={handleReceiptsExcel}
             disabled={receiptsLoading}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-primary flex-1 min-h-[44px] disabled:opacity-60"
           >
             Excel
           </button>
           <button
             onClick={handleReceiptsPrint}
             disabled={receiptsLoading}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-plum flex-1 min-h-[44px] disabled:opacity-60"
           >
             PDF / طباعة
           </button>

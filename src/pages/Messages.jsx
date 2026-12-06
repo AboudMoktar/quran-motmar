@@ -528,12 +528,12 @@ export default function Messages() {
     <div>
       <h2 className="page-title">الرسائل</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 space-y-3 border-t-4 border-gold-500">
+      <div className="card space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">نوع الرسالة</p>
         <select
           value={messageType}
           onChange={(e) => setMessageType(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm font-medium dark:bg-gray-700 dark:text-white"
+          className="field text-sm font-medium"
         >
           {MESSAGE_TYPES.map((t) => (
             <option key={t.id} value={t.id}>{t.label}</option>
@@ -548,7 +548,7 @@ export default function Messages() {
         <select
           value={startClassId}
           onChange={(e) => handleStartClassChange(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -564,7 +564,7 @@ export default function Messages() {
           type="date"
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
         {startDayMismatch && (
           <p className="text-red-600 dark:text-red-400 text-xs">
@@ -584,7 +584,7 @@ export default function Messages() {
           value={startText}
           onChange={(e) => { setStartText(e.target.value); setStartEdited(true) }}
           rows={6}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
         <p className="text-xs text-gray-500 dark:text-gray-400">
           المستلمون: أولياء أمور طلاب هذا القسم فقط ({enrolledRecipients.length > 0 ? `${enrolledRecipients.length} رقم` : startClassId ? "سيتم تحميلهم عند الإرسال" : "اختر قسماً أولاً"})
@@ -593,13 +593,13 @@ export default function Messages() {
           <button
             onClick={handleStartSms}
             disabled={loadingEnrolled || !startClassId}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-primary flex-1 min-h-[44px] disabled:opacity-60"
           >
             {loadingEnrolled ? "جارٍ التحميل..." : "فتح الرسائل"}
           </button>
           <button
             onClick={() => copyText(withSignature(startText), () => { setStartCopied(true); setTimeout(() => setStartCopied(false), 2500) })}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             {startCopied ? "تم النسخ ✓" : "نسخ النص"}
           </button>
@@ -621,7 +621,7 @@ export default function Messages() {
           <select
             value={month}
             onChange={(e) => { setMonth(e.target.value); setUnpaidRecipients([]) }}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           >
             {MONTHS.map((m) => (
               <option key={m} value={m}>{MONTH_LABELS[m]}</option>
@@ -631,7 +631,7 @@ export default function Messages() {
             type="number"
             value={year}
             onChange={(e) => { setYear(e.target.value); setUnpaidRecipients([]) }}
-            className="w-24 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field w-24 min-h-[44px]"
           />
         </div>
         <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
@@ -655,7 +655,7 @@ export default function Messages() {
           value={paymentText}
           onChange={(e) => { setPaymentText(e.target.value); setPaymentEdited(true) }}
           rows={6}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
         <p className="text-xs text-gray-500 dark:text-gray-400">
           المستلمون: أولياء أمور الطلاب غير المسددين ({unpaidRecipients.length > 0 ? `${unpaidRecipients.length} رقم` : "سيتم تحميلهم عند الإرسال"})
@@ -664,13 +664,13 @@ export default function Messages() {
           <button
             onClick={handlePaymentSms}
             disabled={loadingUnpaid}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-primary flex-1 min-h-[44px] disabled:opacity-60"
           >
             {loadingUnpaid ? "جارٍ التحميل..." : "فتح الرسائل"}
           </button>
           <button
             onClick={() => copyText(withSignature(paymentText), () => { setPaymentCopied(true); setTimeout(() => setPaymentCopied(false), 2500) })}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             {paymentCopied ? "تم النسخ ✓" : "نسخ النص"}
           </button>
@@ -695,13 +695,13 @@ export default function Messages() {
             type="date"
             value={absenceFrom}
             onChange={(e) => { setAbsenceFrom(e.target.value); setAbsenceRecipients([]) }}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
           <input
             type="date"
             value={absenceTo}
             onChange={(e) => { setAbsenceTo(e.target.value); setAbsenceRecipients([]) }}
-            className="flex-1 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field flex-1 min-h-[44px]"
           />
         </div>
         <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
@@ -726,7 +726,7 @@ export default function Messages() {
           value={absenceText}
           onChange={(e) => { setAbsenceText(e.target.value); setAbsenceEdited(true) }}
           rows={6}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
         <p className="text-xs text-gray-500 dark:text-gray-400">
           المستلمون: {absenceRecipients.length > 0 ? `${absenceRecipients.length} رقم` : "سيتم تحميلهم عند الإرسال"}
@@ -735,13 +735,13 @@ export default function Messages() {
           <button
             onClick={handleAbsenceSms}
             disabled={loadingAbsence}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm disabled:opacity-60"
+            className="btn-primary flex-1 min-h-[44px] disabled:opacity-60"
           >
             {loadingAbsence ? "جارٍ التحميل..." : "فتح الرسائل"}
           </button>
           <button
             onClick={() => copyText(withSignature(absenceText), () => { setAbsenceCopied(true); setTimeout(() => setAbsenceCopied(false), 2500) })}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             {absenceCopied ? "تم النسخ ✓" : "نسخ النص"}
           </button>
@@ -761,7 +761,7 @@ export default function Messages() {
         <select
           value={reviewClassId}
           onChange={(e) => handleReviewClassChange(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -777,7 +777,7 @@ export default function Messages() {
           <select
             value={reviewSessionDate}
             onChange={(e) => handleReviewSessionChange(e.target.value)}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+            className="field min-h-[44px]"
           >
             <option value="">اختر الحصة أو الدرس المطلوب الاعتماد عليه</option>
             {reviewSessions.map((s) => (
@@ -801,7 +801,7 @@ export default function Messages() {
               value={reviewText}
               onChange={(e) => setReviewText(e.target.value)}
               rows={6}
-              className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+              className="field min-h-[44px]"
             />
 
             <p className="text-xs text-gray-500 dark:text-gray-400">المستلمون</p>
@@ -861,13 +861,13 @@ export default function Messages() {
             <div className="flex gap-2">
               <button
                 onClick={handleReviewConfirmSend}
-                className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm"
+                className="btn-primary flex-1 min-h-[44px]"
               >
                 ✅ تأكيد الإرسال
               </button>
               <button
                 onClick={() => copyText(withSignature(reviewText), () => { setReviewCopied(true); setTimeout(() => setReviewCopied(false), 2500) })}
-                className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+                className="btn-plum flex-1 min-h-[44px]"
               >
                 {reviewCopied ? "تم النسخ ✓" : "نسخ النص"}
               </button>
@@ -894,7 +894,7 @@ export default function Messages() {
           onChange={(e) => setCustomText(e.target.value)}
           rows={6}
           placeholder="اكتب نص الرسالة هنا..."
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         />
 
         <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -911,7 +911,7 @@ export default function Messages() {
               value={customSearch}
               onChange={(e) => setCustomSearch(e.target.value)}
               placeholder="بحث عن طالب..."
-              className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs dark:bg-gray-700 dark:text-white"
+              className="field text-xs"
             />
             <div className="flex gap-2">
               <button type="button" onClick={selectAllCustom} className="flex-1 text-xs py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300">
@@ -954,13 +954,13 @@ export default function Messages() {
         <div className="flex gap-2">
           <button
             onClick={handleCustomConfirmSend}
-            className="flex-1 bg-emerald-700 text-white rounded-lg py-2 text-sm"
+            className="btn-primary flex-1 min-h-[44px]"
           >
             ✅ تأكيد الإرسال
           </button>
           <button
             onClick={() => copyText(withSignature(customText), () => { setCustomCopied(true); setTimeout(() => setCustomCopied(false), 2500) })}
-            className="flex-1 bg-gray-700 text-white rounded-lg py-2 text-sm"
+            className="btn-plum flex-1 min-h-[44px]"
           >
             {customCopied ? "تم النسخ ✓" : "نسخ النص"}
           </button>

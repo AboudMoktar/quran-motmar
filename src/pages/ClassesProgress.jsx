@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { collection, onSnapshot } from "firebase/firestore"
@@ -72,13 +73,13 @@ export default function ClassesProgress() {
 
   return (
     <div>
-      <h2 className="page-title">📊 تطور الأقسام</h2>
+      <h2 className="page-title">تطور الأقسام</h2>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6">
+      <div className="card mb-6">
         <select
           value={classId}
           onChange={(e) => setClassId(e.target.value)}
-          className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
+          className="field min-h-[44px]"
         >
           <option value="">اختر القسم</option>
           {classes.map((c) => (
@@ -88,12 +89,12 @@ export default function ClassesProgress() {
       </div>
 
       {classId && loading && (
-        <p className="text-gray-400 dark:text-gray-500 text-sm text-center py-4">جارٍ التحميل...</p>
+        <LoadingState />
       )}
 
       {classId && !loading && (
         <>
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-6 space-y-2">
+          <div className="card mb-6 space-y-2">
             <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
               قسم {selectedClass?.name}
             </p>
@@ -128,7 +129,7 @@ export default function ClassesProgress() {
           <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">جميع الدروس بالترتيب الزمني</p>
           <div className="space-y-2">
             {sessions.map((session) => (
-              <div key={session.date} className="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-3">
+              <div key={session.date} className="card p-3">
                 <button
                   onClick={() => toggleDate(session.date)}
                   className="w-full flex items-center justify-between"

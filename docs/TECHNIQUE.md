@@ -66,3 +66,11 @@ VITE_USE_EMULATORS=1 npm run dev     # comptes : admin / farouk / zomrda, mot de
 4. Publication des règles : `npx firebase deploy --only firestore:rules --project demo-quran-motmar`.
 5. Vérification avec un compte enseignant (ses classes seulement) et un compte de direction.
 6. Firebase Console → Authentication : désactiver les comptes des anciens membres.
+
+## Système de design (refonte graphique)
+
+- **Identité** : logo officiel non modifié dans `docs/identite/logo-officiel.jpg` ; dérivés redimensionnés seulement (`src/assets/logo-320.png`, icônes PWA `public/icon-*.png`, `apple-touch-icon.png`, `icon-maskable-512.png`).
+- **Palette** (`tailwind.config.js`) : `emerald` (vert émeraude institutionnel, 400 = teinte du logo), `deep` (vert profond), `gold` (or doux, accents), `plum` (prune du logo, actions d'impression), `gray` (gris chauds / anthracite en sombre).
+- **Classes communes** (`src/index.css`) : `.card`, `.btn-primary`, `.btn-secondary`, `.btn-plum`, `.btn-danger`, `.field`, `.page-title` (filet or), `.section-title`, `.table-base`.
+- **Composants** : `src/components/ui.jsx` (PageHeader, Card, LoadingState, EmptyState, SearchField, Badge) ; navigation centralisée dans `src/components/navigation.js`, utilisée par `BottomNav` (téléphone), `Sidebar` (≥ 1024 px) et la page « المزيد ».
+- **Contrôle visuel** : `tests/e2e/visual.py` (lancé par `npm run test:browser`) capture tous les écrans (3 rôles, clair/sombre, 360/390/820/1366 px) dans `/tmp/qm-shots` et signale débordements horizontaux, images cassées et erreurs JS.

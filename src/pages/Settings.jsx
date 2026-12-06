@@ -1,3 +1,4 @@
+import { LoadingState } from "../components/ui"
 import { useEffect, useState } from "react"
 import { doc, setDoc, collection, getDocs, Timestamp } from "firebase/firestore"
 import { db } from "../firebase"
@@ -47,9 +48,9 @@ async function readAllCollections() {
   return collections
 }
 
-const card = "bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 mb-4 space-y-3 border-t-4 border-gold-500"
-const input = "w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-700 dark:text-white"
-const primary = "w-full bg-emerald-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60"
+const card = "card mb-4 space-y-3 border-t-4 border-gold-500"
+const input = "field min-h-[44px]"
+const primary = "btn-primary w-full min-h-[44px] disabled:opacity-60"
 
 export default function Settings() {
   const { user, name } = useAuth()
@@ -205,7 +206,7 @@ export default function Settings() {
   }
 
   if (!feeSettings) {
-    return <div className="text-center py-10 text-gray-500 dark:text-gray-400">جارٍ التحميل...</div>
+    return <LoadingState />
   }
 
   const history = feeSettings.feeHistory
@@ -257,7 +258,7 @@ export default function Settings() {
           <input type="password" autoComplete="new-password" value={backupPassword} onChange={(e) => setBackupPassword(e.target.value)} className={`${input} mt-1`} />
         </label>
         {backupMessage && <p className="text-xs text-gray-700 dark:text-gray-200" role="status">{backupMessage}</p>}
-        <button onClick={handleBackup} disabled={backupLoading} className="w-full bg-gray-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60">
+        <button onClick={handleBackup} disabled={backupLoading} className="btn-plum w-full min-h-[44px] disabled:opacity-60">
           {backupLoading ? "جارٍ التحضير..." : "تحميل نسخة احتياطية"}
         </button>
         <p className="text-xs text-gray-400 dark:text-gray-500">لا تنسَ كلمة السر : بدونها لا يمكن استعادة الملف المشفّر.</p>
@@ -276,7 +277,7 @@ export default function Settings() {
           aria-label="ملف النسخة الاحتياطية"
         />
         <input type="password" placeholder="كلمة السر (إن كان الملف مشفّرًا)" value={restorePassword} onChange={(e) => setRestorePassword(e.target.value)} className={input} autoComplete="off" />
-        <button onClick={handleAnalyse} disabled={!restoreFile || restoreBusy} className="w-full bg-gray-700 text-white rounded-lg py-2 text-sm font-medium disabled:opacity-60">
+        <button onClick={handleAnalyse} disabled={!restoreFile || restoreBusy} className="btn-plum w-full min-h-[44px] disabled:opacity-60">
           {restoreBusy && !plan ? "جارٍ التحليل..." : "تحليل الملف"}
         </button>
 
@@ -317,7 +318,7 @@ export default function Settings() {
               <label className="flex items-center gap-2"><input type="radio" name="mode" checked={mode === "missing"} onChange={() => setMode("missing")} /> إضافة الوثائق غير الموجودة فقط (موصى به)</label>
               <label className="flex items-center gap-2"><input type="radio" name="mode" checked={mode === "overwrite"} onChange={() => setMode("overwrite")} /> إضافة واستبدال الوثائق المختلفة</label>
             </fieldset>
-            <button onClick={() => runRestore(true)} disabled={restoreBusy} className="w-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-lg py-2 text-sm font-medium disabled:opacity-60">
+            <button onClick={() => runRestore(true)} disabled={restoreBusy} className="w-full btn-secondary min-h-[44px] disabled:opacity-60">
               محاكاة بدون كتابة
             </button>
             <input value={confirmWord} onChange={(e) => setConfirmWord(e.target.value)} placeholder='اكتب "استعادة" للتأكيد' className={input} />

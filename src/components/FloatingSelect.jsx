@@ -15,7 +15,7 @@ export default function FloatingSelect({ label, value, onChange, children, class
         onChange={onChange}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 pt-4 pb-1.5 text-sm dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        className="field pt-4 pb-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
         {...rest}
       >
         {children}
