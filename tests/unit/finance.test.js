@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 vi.mock("../../src/firebase", () => ({ db: {} }))
 import {
-  computeStudentMonth, feeForMonth, withNewFee, normalizeFeeSettings, recoveryRate, isBilled,
+  computeStudentMonth, feeForMonth, withNewFee, normalizeFeeSettings, recoveryRate, isBilled, buildMonthPaymentLists,
 } from "../../src/utils/finance"
 
 const p = (amount) => ({ amount })
@@ -80,4 +80,37 @@ describe("isBilled", () => {
   it("liste d'attente", () => expect(isBilled({ waitlisted: true })).toBe(false))
   it("inactif", () => expect(isBilled({ active: false })).toBe(false))
   it("supprimé", () => expect(isBilled({ deletedAt: 1 })).toBe(false))
+})
+
+describe("buildMonthPaymentLists", () => {
+  const students = [
+    { id: "a", name: "أ", classId: "c1" },
+    { id: "b", name: "ب", classId: "c1" },
+    { id: "c", name: "ج", classId: "c2" },
+    { id: "d", name: "د", classId: "c1", enrollDate: "2026-12-10" },
+    { id: "e", name: "هـ", classId: "c1", waitlisted: true },
+    { id: "f", name: "و", classId: "c1", deletedAt: "x" },
+    { id: "g", name: "ز", classId: "c1" },
+  ]
+  const payments = [
+    { studentId: "a", month: "2026-11", amount: 20, paidDate: "2026-11-03" },
+    { studentId: "b", month: "2026-11", amount: 5, paidDate: "2026-11-04" },
+    { studentId: "a", month: "2026-10", amount: 20 },
+  ]
+  const exemptions = [{ studentId: "g", month: "2026-11", amount: 20 }]
+  const ids = (rows) => rows.map((r) => r.student.id)
+
+  it("sépare payés, non payés (dont partiels) et exonérés pour le mois", () => {
+    const l = buildMonthPaymentLists({ students, payments, exemptions, fee: 20, monthKey: "2026-11" })
+    expect(ids(l.paid)).toEqual(["a"])
+    expect(l.paid[0].lastDate).toBe("2026-11-03")
+    expect(ids(l.unpaid)).toEqual(["b", "c"])
+    expect(l.unpaid.find((r) => r.student.id === "b").stat.remaining).toBe(15)
+    expect(ids(l.exempt)).toEqual(["g"])
+  })
+
+  it("filtre par classe et exclut inscrits après le mois, en attente et supprimés", () => {
+    const l = buildMonthPaymentLists({ students, payments, exemptions, fee: 20, monthKey: "2026-11", classId: "c1" })
+    expect([...ids(l.paid), ...ids(l.unpaid), ...ids(l.exempt)].sort()).toEqual(["a", "b", "g"])
+  })
 })

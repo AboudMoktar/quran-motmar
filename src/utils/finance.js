@@ -128,3 +128,35 @@ export function maxPayment(stat) {
 export function isBilled(student) {
   return !!student && !student.deletedAt && student.active !== false && !student.waitlisted
 }
+
+// Listes du mois : élèves qui ont payé / qui n'ont pas (encore) payé.
+// Mêmes règles que la situation financière : élève non supprimé, inscrit au
+// plus tard le dernier jour du mois ; un élève non facturé (désactivé, en
+// attente) n'apparaît que s'il a un paiement ou une exonération ce mois-là.
+// « غير مدفوع » regroupe les impayés complets et les paiements partiels.
+export function buildMonthPaymentLists({ students, payments, exemptions, fee, monthKey, classId = "all" }) {
+  const cutoff = lastDayOfMonthKey(monthKey)
+  const lists = { paid: [], unpaid: [], exempt: [] }
+  ;(students || [])
+    .filter((s) => !s.deletedAt && (!s.enrollDate || s.enrollDate <= cutoff))
+    .filter((s) => classId === "all" || s.classId === classId)
+    .forEach((s) => {
+      const sPayments = (payments || []).filter((p) => p.studentId === s.id && p.month === monthKey)
+      const sExemptions = (exemptions || []).filter((e) => e.studentId === s.id && e.month === monthKey)
+      const billed = isBilled(s)
+      if (!billed && sPayments.length === 0 && sExemptions.length === 0) return
+      const stat = computeStudentMonth(sPayments, sExemptions, fee, { notBilled: !billed })
+      const lastDate = sPayments.map((p) => p.paidDate || "").sort().pop() || ""
+      const row = { student: s, stat, lastDate }
+      if (stat.status === "paid") lists.paid.push(row)
+      else if (stat.status === "unpaid" || stat.status === "partial") lists.unpaid.push(row)
+      else lists.exempt.push(row)
+    })
+  return lists
+}
+
+function lastDayOfMonthKey(monthKey) {
+  const [y, m] = monthKey.split("-").map(Number)
+  const d = new Date(y, m, 0).getDate()
+  return `${monthKey}-${String(d).padStart(2, "0")}`
+}

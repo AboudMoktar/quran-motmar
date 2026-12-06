@@ -10,6 +10,7 @@ import { monthLabel } from "../utils/finance"
 import { registerReceiptPrint } from "../utils/receiptCounter"
 import { toLocalISODate } from "../utils/dates"
 import { reportError } from "../utils/errors"
+import MonthPaymentLists from "../components/MonthPaymentLists"
 
 // Pulls the leading integer out of a receipt number like "0007/26" so the
 // registry can be sorted by its REAL numeric value (1, 2, 3, ..., 10, 11)
@@ -456,6 +457,8 @@ export default function Reports() {
   return (
     <div>
       <h2 className="page-title">التقارير</h2>
+
+      <MonthPaymentLists classes={classes} students={students} />
 
       <div className="card mb-4 space-y-3 border-t-4 border-t-gold-500">
         <p className="font-medium text-sm text-gray-900 dark:text-gray-100">قائمة الأقسام</p>
